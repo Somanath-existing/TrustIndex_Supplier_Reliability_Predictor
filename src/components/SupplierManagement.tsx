@@ -1,151 +1,104 @@
-import React, { useState } from 'react';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import React, { useState, useEffect } from 'react';
+import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Badge } from '@/components/ui/badge';
-import { Textarea } from '@/components/ui/textarea';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '@/components/ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { Label } from '@/components/ui/label';
-import {
-  Search,
-  Filter,
-  Eye,
-  Flag,
-  MessageSquare,
-  Star,
-  MapPin,
-  Package,
-  Clock,
-  AlertTriangle,
-  CheckCircle,
-  TrendingUp,
-} from 'lucide-react';
-import { useToast } from '@/hooks/use-toast';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { Textarea } from '@/components/ui/textarea';
+import { Progress } from '@/components/ui/progress';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Search, MapPin, Package, AlertCircle, Clock, TrendingUp, TrendingDown, Minus, Star, Factory, CheckCircle, XCircle } from 'lucide-react';
+import { toast } from 'sonner';
+import { parseCSVData, aggregateSupplierData, SupplierSummary } from '@/utils/dataProcessing';
+import supplierDataset from '@/data/supplier_dataset.csv?raw';
+import { LineChart, Line, BarChart, Bar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell } from 'recharts';
 
-interface Supplier {
-  id: string;
-  name: string;
-  location: string;
-  rating: number;
-  products: string[];
-  status: 'active' | 'flagged' | 'inactive';
-  deliveryTime: string;
-  qualityScore: number;
-  priceCompetitiveness: string;
-  lastOrder: string;
-  insights: string[];
-}
-
-const mockSuppliers: Supplier[] = [
-  {
-    id: '1',
-    name: 'Global Materials Co.',
-    location: 'Shanghai, China',
-    rating: 4.5,
-    products: ['Steel', 'Aluminum', 'Copper'],
-    status: 'active',
-    deliveryTime: '14 days',
-    qualityScore: 92,
-    priceCompetitiveness: 'Competitive',
-    lastOrder: '2024-01-15',
-    insights: ['Consistent quality', 'Good communication'],
-  },
-  {
-    id: '2',
-    name: 'EuroTech Supplies',
-    location: 'Munich, Germany',
-    rating: 4.8,
-    products: ['Electronics', 'Semiconductors'],
-    status: 'active',
-    deliveryTime: '7 days',
-    qualityScore: 96,
-    priceCompetitiveness: 'Premium',
-    lastOrder: '2024-01-20',
-    insights: ['Premium quality', 'Fast delivery'],
-  },
-  {
-    id: '3',
-    name: 'American Raw Materials',
-    location: 'Texas, USA',
-    rating: 3.2,
-    products: ['Plastics', 'Polymers'],
-    status: 'flagged',
-    deliveryTime: '21 days',
-    qualityScore: 78,
-    priceCompetitiveness: 'Budget',
-    lastOrder: '2024-01-10',
-    insights: ['Delayed shipments recently', 'Quality issues reported'],
-  },
-];
-
-const SupplierManagement = () => {
-  const [suppliers, setSuppliers] = useState<Supplier[]>(mockSuppliers);
-  const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(null);
+export function SupplierManagement() {
+  const [suppliers, setSuppliers] = useState<SupplierSummary[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
-  const [filterStatus, setFilterStatus] = useState<string>('all');
+  const [filterRegion, setFilterRegion] = useState('all');
+  const [filterCategory, setFilterCategory] = useState('all');
+  const [filterStatus, setFilterStatus] = useState('all');
+  const [selectedSupplier, setSelectedSupplier] = useState<SupplierSummary | null>(null);
   const [newInsight, setNewInsight] = useState('');
-  const { toast } = useToast();
+  const [supplierInsights, setSupplierInsights] = useState<Map<string, string[]>>(new Map());
+  const [flaggedSuppliers, setFlaggedSuppliers] = useState<Set<string>>(new Set());
 
-  const filteredSuppliers = suppliers.filter((supplier) => {
+  useEffect(() => {
+    // Parse and aggregate the CSV data
+    const orders = parseCSVData(supplierDataset);
+    const aggregatedData = aggregateSupplierData(orders);
+    setSuppliers(aggregatedData);
+  }, []);
+
+  const regions = [...new Set(suppliers.map(s => s.region))];
+  const categories = [...new Set(suppliers.flatMap(s => s.categories))];
+
+  const filteredSuppliers = suppliers.filter(supplier => {
     const matchesSearch = supplier.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      supplier.location.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      supplier.products.some(p => p.toLowerCase().includes(searchTerm.toLowerCase()));
+                         supplier.id.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesRegion = filterRegion === 'all' || supplier.region === filterRegion;
+    const matchesCategory = filterCategory === 'all' || supplier.categories.includes(filterCategory);
+    const matchesStatus = filterStatus === 'all' || 
+                         (filterStatus === 'flagged' && flaggedSuppliers.has(supplier.id)) ||
+                         (filterStatus === 'active' && !flaggedSuppliers.has(supplier.id));
     
-    const matchesFilter = filterStatus === 'all' || supplier.status === filterStatus;
-    
-    return matchesSearch && matchesFilter;
+    return matchesSearch && matchesRegion && matchesCategory && matchesStatus;
   });
 
   const handleFlagSupplier = (supplierId: string) => {
-    setSuppliers(suppliers.map(s =>
-      s.id === supplierId ? { ...s, status: 'flagged' as const } : s
-    ));
-    toast({
-      title: "Supplier Flagged",
-      description: "This supplier has been flagged for review",
+    setFlaggedSuppliers(prev => new Set(prev).add(supplierId));
+    toast.error(`Supplier ${supplierId} has been flagged for review`);
+  };
+
+  const handleUnflagSupplier = (supplierId: string) => {
+    setFlaggedSuppliers(prev => {
+      const newSet = new Set(prev);
+      newSet.delete(supplierId);
+      return newSet;
     });
+    toast.success(`Supplier ${supplierId} flag removed`);
   };
 
   const handleAddInsight = (supplierId: string) => {
     if (!newInsight.trim()) return;
     
-    setSuppliers(suppliers.map(s =>
-      s.id === supplierId
-        ? { ...s, insights: [...s.insights, newInsight] }
-        : s
-    ));
-    setNewInsight('');
-    toast({
-      title: "Insight Added",
-      description: "Your insight has been recorded",
+    setSupplierInsights(prev => {
+      const newMap = new Map(prev);
+      const currentInsights = newMap.get(supplierId) || [];
+      newMap.set(supplierId, [...currentInsights, `${new Date().toLocaleDateString()}: ${newInsight}`]);
+      return newMap;
     });
+    
+    setNewInsight('');
+    toast.success('Insight added successfully');
   };
 
-  const getStatusColor = (status: string) => {
-    switch (status) {
-      case 'active':
-        return 'bg-success text-success-foreground';
-      case 'flagged':
-        return 'bg-warning text-warning-foreground';
-      case 'inactive':
-        return 'bg-destructive text-destructive-foreground';
-      default:
-        return 'bg-muted text-muted-foreground';
+  const getStatusBadge = (supplier: SupplierSummary) => {
+    if (flaggedSuppliers.has(supplier.id)) {
+      return <Badge variant="destructive">Flagged</Badge>;
     }
+    if (supplier.reliability >= 80) {
+      return <Badge className="bg-gradient-primary text-primary-foreground">Excellent</Badge>;
+    }
+    if (supplier.reliability >= 60) {
+      return <Badge className="bg-accent text-accent-foreground">Good</Badge>;
+    }
+    if (supplier.reliability >= 40) {
+      return <Badge className="bg-muted text-muted-foreground">Fair</Badge>;
+    }
+    return <Badge variant="outline" className="text-destructive">Poor</Badge>;
+  };
+
+  const getPerformanceIcon = (value: number, threshold: number, inverse: boolean = false) => {
+    const isGood = inverse ? value < threshold : value > threshold;
+    if (isGood) return <TrendingUp className="h-4 w-4 text-primary" />;
+    if (Math.abs(value - threshold) < 5) return <Minus className="h-4 w-4 text-muted-foreground" />;
+    return <TrendingDown className="h-4 w-4 text-destructive" />;
   };
 
   return (

@@ -1,0 +1,226 @@
+// API service for connecting to the backend ML model
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+
+export interface PredictionRequest {
+  supplierId: string;
+  region: string;
+  itemCategory: string;
+  urgency: 'Normal' | 'Urgent' | 'Critical';
+  quantityOrdered: number;
+  promisedLeadTime: number;
+  recordedCommunicationResponseTime: number;
+  historicalPerformance?: {
+    avgDeliveryDelay: number;
+    avgDefectRate: number;
+    complianceRate: number;
+  };
+}
+
+export interface PredictionResponse {
+  supplierId: string;
+  predictedReliability: number;
+  riskLevel: 'Low' | 'Medium' | 'High';
+  recommendations: string[];
+  confidenceScore: number;
+  factors: {
+    deliveryRisk: number;
+    qualityRisk: number;
+    communicationScore: number;
+    complianceScore: number;
+  };
+}
+
+export interface ModelTrainingStatus {
+  status: 'idle' | 'training' | 'completed' | 'error';
+  accuracy: number;
+  lastTrainedAt: string;
+  modelVersion: string;
+}
+
+// Get supplier reliability prediction
+export async function getSupplierPrediction(request: PredictionRequest): Promise<PredictionResponse> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/predict`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(request),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Prediction failed: ${response.statusText}`);
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.error('Error getting prediction:', error);
+    // Fallback to local calculation if API is not available
+    return calculateLocalPrediction(request);
+  }
+}
+
+// Get batch predictions for multiple suppliers
+export async function getBatchPredictions(requests: PredictionRequest[]): Promise<PredictionResponse[]> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/predict/batch`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ predictions: requests }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Batch prediction failed: ${response.statusText}`);
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.error('Error getting batch predictions:', error);
+    // Fallback to local calculations
+    return requests.map(req => calculateLocalPrediction(req));
+  }
+}
+
+// Get model training status
+export async function getModelStatus(): Promise<ModelTrainingStatus> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/model/status`);
+    
+    if (!response.ok) {
+      throw new Error(`Failed to get model status: ${response.statusText}`);
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.error('Error getting model status:', error);
+    return {
+      status: 'error',
+      accuracy: 0,
+      lastTrainedAt: new Date().toISOString(),
+      modelVersion: 'local',
+    };
+  }
+}
+
+// Retrain model with new data
+export async function retrainModel(datasetPath?: string): Promise<{ success: boolean; message: string }> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/model/retrain`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ datasetPath }),
+    });
+
+    if (!response.ok) {
+      throw new Error(`Model retraining failed: ${response.statusText}`);
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.error('Error retraining model:', error);
+    return {
+      success: false,
+      message: 'Failed to retrain model. Using existing model.',
+    };
+  }
+}
+
+// Local prediction fallback (simplified version of the ML model)
+function calculateLocalPrediction(request: PredictionRequest): PredictionResponse {
+  // Simplified scoring based on the features from your notebook
+  const historical = request.historicalPerformance || {
+    avgDeliveryDelay: 2,
+    avgDefectRate: 0.02,
+    complianceRate: 0.95,
+  };
+
+  // Calculate risk factors based on your model's feature importance
+  const deliveryRisk = Math.min(100, (historical.avgDeliveryDelay / request.promisedLeadTime) * 100);
+  const qualityRisk = Math.min(100, historical.avgDefectRate * 100);
+  const communicationScore = Math.max(0, 100 - (request.recordedCommunicationResponseTime / 48) * 100);
+  const complianceScore = historical.complianceRate * 100;
+
+  // Urgency weight (Critical = 1.5x, Urgent = 1.2x, Normal = 1.0x)
+  const urgencyMultiplier = request.urgency === 'Critical' ? 1.5 : request.urgency === 'Urgent' ? 1.2 : 1.0;
+
+  // Calculate weighted reliability score (similar to your model)
+  const baseReliability = (
+    (100 - deliveryRisk) * 0.3 +
+    (100 - qualityRisk) * 0.25 +
+    communicationScore * 0.2 +
+    complianceScore * 0.25
+  );
+
+  const predictedReliability = Math.max(0, Math.min(100, baseReliability / urgencyMultiplier));
+
+  // Determine risk level
+  let riskLevel: 'Low' | 'Medium' | 'High';
+  if (predictedReliability >= 80) {
+    riskLevel = 'Low';
+  } else if (predictedReliability >= 60) {
+    riskLevel = 'Medium';
+  } else {
+    riskLevel = 'High';
+  }
+
+  // Generate recommendations based on risk factors
+  const recommendations: string[] = [];
+  if (deliveryRisk > 30) {
+    recommendations.push('Consider buffer time for deliveries from this supplier');
+  }
+  if (qualityRisk > 2) {
+    recommendations.push('Implement additional quality checks for this supplier');
+  }
+  if (communicationScore < 70) {
+    recommendations.push('Establish better communication channels with supplier');
+  }
+  if (complianceScore < 90) {
+    recommendations.push('Review compliance requirements with supplier');
+  }
+  if (request.urgency === 'Critical' && predictedReliability < 80) {
+    recommendations.push('Consider backup suppliers for critical orders');
+  }
+
+  return {
+    supplierId: request.supplierId,
+    predictedReliability,
+    riskLevel,
+    recommendations,
+    confidenceScore: 0.85, // Simplified confidence score
+    factors: {
+      deliveryRisk,
+      qualityRisk,
+      communicationScore,
+      complianceScore,
+    },
+  };
+}
+
+// Export supplier data for training
+export async function exportTrainingData(suppliers: any[]): Promise<Blob> {
+  const csvContent = convertToCSV(suppliers);
+  return new Blob([csvContent], { type: 'text/csv' });
+}
+
+function convertToCSV(data: any[]): string {
+  if (data.length === 0) return '';
+  
+  const headers = Object.keys(data[0]);
+  const csvRows = [
+    headers.join(','),
+    ...data.map(row => 
+      headers.map(header => {
+        const value = row[header];
+        return typeof value === 'string' && value.includes(',') 
+          ? `"${value}"` 
+          : value;
+      }).join(',')
+    )
+  ];
+  
+  return csvRows.join('\n');
+}

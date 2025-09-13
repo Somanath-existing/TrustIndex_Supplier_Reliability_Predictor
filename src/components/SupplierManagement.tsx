@@ -11,13 +11,13 @@ import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Search, MapPin, Package, AlertCircle, Clock, TrendingUp, TrendingDown, Minus, Star, Factory, CheckCircle, XCircle } from 'lucide-react';
+import { Search, MapPin, Package, AlertCircle, Clock, TrendingUp, TrendingDown, Minus, CheckCircle, XCircle } from 'lucide-react';
 import { toast } from 'sonner';
 import { parseCSVData, aggregateSupplierData, SupplierSummary } from '@/utils/dataProcessing';
 import supplierDataset from '@/data/supplier_dataset.csv?raw';
-import { LineChart, Line, BarChart, Bar, RadarChart, PolarGrid, PolarAngleAxis, PolarRadiusAxis, Radar, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer, Cell } from 'recharts';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 
-export function SupplierManagement() {
+const SupplierManagement = () => {
   const [suppliers, setSuppliers] = useState<SupplierSummary[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterRegion, setFilterRegion] = useState('all');
@@ -102,194 +102,368 @@ export function SupplierManagement() {
   };
 
   return (
-    <div className="space-y-4">
-      {/* Search and Filter */}
-      <Card>
-        <CardHeader>
-          <CardTitle className="font-inter">Supplier Directory</CardTitle>
-          <CardDescription>Manage and monitor your raw material suppliers</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <div className="flex flex-col sm:flex-row gap-4">
-            <div className="flex-1 relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input
-                placeholder="Search suppliers, locations, or products..."
-                value={searchTerm}
-                onChange={(e) => setSearchTerm(e.target.value)}
-                className="pl-10"
-              />
-            </div>
-            <Select value={filterStatus} onValueChange={setFilterStatus}>
-              <SelectTrigger className="w-full sm:w-[180px]">
-                <Filter className="w-4 h-4 mr-2" />
-                <SelectValue placeholder="Filter by status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Suppliers</SelectItem>
-                <SelectItem value="active">Active</SelectItem>
-                <SelectItem value="flagged">Flagged</SelectItem>
-                <SelectItem value="inactive">Inactive</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-        </CardContent>
-      </Card>
+    <div className="container mx-auto p-6 space-y-6">
+      {/* Header and Filters */}
+      <div className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-3xl font-bold bg-gradient-primary bg-clip-text text-transparent">
+            Supplier Management
+          </h2>
+          <Badge variant="outline" className="text-lg px-4 py-2">
+            {filteredSuppliers.length} Suppliers
+          </Badge>
+        </div>
 
-      {/* Suppliers Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 xl:grid-cols-3 gap-4">
-        {filteredSuppliers.map((supplier) => (
-          <Card key={supplier.id} className="hover:shadow-lg transition-all duration-200">
+        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div className="relative">
+            <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
+            <Input
+              placeholder="Search suppliers..."
+              value={searchTerm}
+              onChange={(e) => setSearchTerm(e.target.value)}
+              className="pl-10"
+            />
+          </div>
+          
+          <Select value={filterRegion} onValueChange={setFilterRegion}>
+            <SelectTrigger>
+              <SelectValue placeholder="All Regions" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Regions</SelectItem>
+              {regions.map(region => (
+                <SelectItem key={region} value={region}>{region}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select value={filterCategory} onValueChange={setFilterCategory}>
+            <SelectTrigger>
+              <SelectValue placeholder="All Categories" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Categories</SelectItem>
+              {categories.map(category => (
+                <SelectItem key={category} value={category}>{category}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
+          <Select value={filterStatus} onValueChange={setFilterStatus}>
+            <SelectTrigger>
+              <SelectValue placeholder="All Status" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Status</SelectItem>
+              <SelectItem value="active">Active</SelectItem>
+              <SelectItem value="flagged">Flagged</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+
+      {/* Supplier Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        {filteredSuppliers.map(supplier => (
+          <Card key={supplier.id} className={`hover:shadow-lg transition-all duration-300 ${
+            flaggedSuppliers.has(supplier.id) ? 'border-destructive' : ''
+          }`}>
             <CardHeader>
-              <div className="flex justify-between items-start">
+              <div className="flex items-start justify-between">
                 <div>
-                  <CardTitle className="text-lg font-inter">{supplier.name}</CardTitle>
-                  <CardDescription className="flex items-center mt-1">
-                    <MapPin className="w-3 h-3 mr-1" />
-                    {supplier.location}
+                  <CardTitle className="text-lg">{supplier.name}</CardTitle>
+                  <CardDescription className="flex items-center gap-2 mt-1">
+                    <MapPin className="h-3 w-3" />
+                    {supplier.region}
                   </CardDescription>
                 </div>
-                <Badge className={getStatusColor(supplier.status)}>
-                  {supplier.status}
-                </Badge>
+                {getStatusBadge(supplier)}
               </div>
             </CardHeader>
+            
             <CardContent className="space-y-4">
-              {/* Rating */}
-              <div className="flex items-center justify-between">
-                <div className="flex items-center">
-                  <Star className="w-4 h-4 text-warning fill-warning mr-1" />
-                  <span className="font-medium">{supplier.rating}</span>
-                  <span className="text-muted-foreground ml-1">/5</span>
+              <div className="space-y-2">
+                <div className="flex items-center justify-between text-sm">
+                  <span className="text-muted-foreground">Reliability Score</span>
+                  <div className="flex items-center gap-2">
+                    <span className="font-semibold">{supplier.reliability.toFixed(1)}%</span>
+                    {getPerformanceIcon(supplier.reliability, 70)}
+                  </div>
                 </div>
-                <div className="flex items-center text-sm text-muted-foreground">
-                  <Clock className="w-3 h-3 mr-1" />
-                  {supplier.deliveryTime}
+                <Progress value={supplier.reliability} className="h-2" />
+              </div>
+
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div className="space-y-1">
+                  <p className="text-muted-foreground">Orders</p>
+                  <p className="font-semibold flex items-center gap-1">
+                    <Package className="h-3 w-3" />
+                    {supplier.totalOrders}
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-muted-foreground">Completion</p>
+                  <p className="font-semibold flex items-center gap-1">
+                    {((supplier.completedOrders / supplier.totalOrders) * 100).toFixed(0)}%
+                    {getPerformanceIcon((supplier.completedOrders / supplier.totalOrders) * 100, 90)}
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-muted-foreground">Defect Rate</p>
+                  <p className="font-semibold flex items-center gap-1">
+                    {supplier.avgDefectRate.toFixed(2)}%
+                    {getPerformanceIcon(supplier.avgDefectRate, 2, true)}
+                  </p>
+                </div>
+                <div className="space-y-1">
+                  <p className="text-muted-foreground">Avg Delay</p>
+                  <p className="font-semibold flex items-center gap-1">
+                    {supplier.avgDeliveryDelay.toFixed(1)}d
+                    {getPerformanceIcon(supplier.avgDeliveryDelay, 2, true)}
+                  </p>
                 </div>
               </div>
 
-              {/* Products */}
               <div className="flex flex-wrap gap-1">
-                {supplier.products.map((product) => (
-                  <Badge key={product} variant="secondary" className="text-xs">
-                    {product}
+                {supplier.categories.map(cat => (
+                  <Badge key={cat} variant="secondary" className="text-xs">
+                    {cat}
                   </Badge>
                 ))}
               </div>
+            </CardContent>
 
-              {/* Metrics */}
-              <div className="grid grid-cols-2 gap-2 text-sm">
-                <div className="flex items-center">
-                  <CheckCircle className="w-3 h-3 text-success mr-1" />
-                  <span className="text-muted-foreground">Quality: </span>
-                  <span className="font-medium ml-1">{supplier.qualityScore}%</span>
-                </div>
-                <div className="flex items-center">
-                  <TrendingUp className="w-3 h-3 text-primary mr-1" />
-                  <span className="text-muted-foreground">Price: </span>
-                  <span className="font-medium ml-1">{supplier.priceCompetitiveness}</span>
-                </div>
-              </div>
+            <CardFooter className="flex gap-2">
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button 
+                    variant="outline" 
+                    size="sm" 
+                    className="flex-1"
+                    onClick={() => setSelectedSupplier(supplier)}
+                  >
+                    View Details
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="max-w-4xl max-h-[80vh] overflow-hidden">
+                  <DialogHeader>
+                    <DialogTitle className="text-2xl">{supplier.name}</DialogTitle>
+                    <DialogDescription className="flex items-center gap-2">
+                      <MapPin className="h-4 w-4" />
+                      {supplier.region} • ID: {supplier.id}
+                    </DialogDescription>
+                  </DialogHeader>
+                  
+                  <Tabs defaultValue="overview" className="mt-4">
+                    <TabsList className="grid w-full grid-cols-4">
+                      <TabsTrigger value="overview">Overview</TabsTrigger>
+                      <TabsTrigger value="performance">Performance</TabsTrigger>
+                      <TabsTrigger value="orders">Recent Orders</TabsTrigger>
+                      <TabsTrigger value="insights">Insights</TabsTrigger>
+                    </TabsList>
+                    
+                    <TabsContent value="overview" className="space-y-4 mt-4">
+                      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+                        <Card>
+                          <CardHeader className="pb-2">
+                            <CardDescription>Total Orders</CardDescription>
+                          </CardHeader>
+                          <CardContent>
+                            <p className="text-2xl font-bold">{supplier.totalOrders}</p>
+                          </CardContent>
+                        </Card>
+                        <Card>
+                          <CardHeader className="pb-2">
+                            <CardDescription>Quality Score</CardDescription>
+                          </CardHeader>
+                          <CardContent>
+                            <p className="text-2xl font-bold">{supplier.qualityScore.toFixed(1)}</p>
+                          </CardContent>
+                        </Card>
+                        <Card>
+                          <CardHeader className="pb-2">
+                            <CardDescription>Response Time</CardDescription>
+                          </CardHeader>
+                          <CardContent>
+                            <p className="text-2xl font-bold">{supplier.avgResponseTime.toFixed(1)}h</p>
+                          </CardContent>
+                        </Card>
+                        <Card>
+                          <CardHeader className="pb-2">
+                            <CardDescription>Compliance</CardDescription>
+                          </CardHeader>
+                          <CardContent>
+                            <p className="text-2xl font-bold">{supplier.complianceRate.toFixed(0)}%</p>
+                          </CardContent>
+                        </Card>
+                      </div>
 
-              {/* Actions */}
-              <div className="flex gap-2">
-                <Dialog>
-                  <DialogTrigger asChild>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className="flex-1"
-                      onClick={() => setSelectedSupplier(supplier)}
-                    >
-                      <Eye className="w-3 h-3 mr-1" />
-                      Details
-                    </Button>
-                  </DialogTrigger>
-                  <DialogContent className="max-w-2xl">
-                    <DialogHeader>
-                      <DialogTitle className="font-inter">{supplier.name}</DialogTitle>
-                      <DialogDescription>{supplier.location}</DialogDescription>
-                    </DialogHeader>
-                    <div className="space-y-4 mt-4">
-                      <div className="grid grid-cols-2 gap-4">
-                        <div>
-                          <Label>Quality Score</Label>
-                          <div className="flex items-center mt-1">
-                            <div className="flex-1 bg-muted rounded-full h-2 mr-2">
-                              <div
-                                className="bg-success h-2 rounded-full"
-                                style={{ width: `${supplier.qualityScore}%` }}
-                              />
+                      <Card>
+                        <CardHeader>
+                          <CardTitle>Performance Metrics</CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-3">
+                          <div className="flex items-center justify-between">
+                            <span>Reliability Score</span>
+                            <div className="flex items-center gap-2">
+                              <Progress value={supplier.reliability} className="w-32" />
+                              <span className="font-semibold">{supplier.reliability.toFixed(1)}%</span>
                             </div>
-                            <span className="font-medium">{supplier.qualityScore}%</span>
                           </div>
-                        </div>
-                        <div>
-                          <Label>Last Order</Label>
-                          <p className="text-sm text-muted-foreground mt-1">
-                            {new Date(supplier.lastOrder).toLocaleDateString()}
-                          </p>
-                        </div>
-                      </div>
-
-                      <div>
-                        <Label>Insights & Notes</Label>
-                        <div className="space-y-2 mt-2">
-                          {supplier.insights.map((insight, index) => (
-                            <div key={index} className="flex items-start gap-2">
-                              <MessageSquare className="w-3 h-3 text-muted-foreground mt-1" />
-                              <p className="text-sm">{insight}</p>
+                          <div className="flex items-center justify-between">
+                            <span>Capacity Utilization</span>
+                            <div className="flex items-center gap-2">
+                              <Progress value={supplier.capacityUtilization} className="w-32" />
+                              <span className="font-semibold">{supplier.capacityUtilization.toFixed(1)}%</span>
                             </div>
-                          ))}
-                        </div>
-                      </div>
+                          </div>
+                          <div className="flex items-center justify-between">
+                            <span>Average Negotiated Discount</span>
+                            <span className="font-semibold text-primary">{supplier.avgNegotiatedDiscount.toFixed(2)}%</span>
+                          </div>
+                        </CardContent>
+                      </Card>
+                    </TabsContent>
 
-                      <div>
-                        <Label>Add New Insight</Label>
-                        <div className="flex gap-2 mt-2">
+                    <TabsContent value="performance" className="mt-4">
+                      <Card>
+                        <CardHeader>
+                          <CardTitle>Performance Trend (Last 6 Months)</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <ResponsiveContainer width="100%" height={300}>
+                            <LineChart data={supplier.performanceTrend}>
+                              <CartesianGrid strokeDasharray="3 3" />
+                              <XAxis dataKey="month" />
+                              <YAxis />
+                              <Tooltip />
+                              <Legend />
+                              <Line type="monotone" dataKey="qualityScore" stroke="hsl(var(--primary))" name="Quality" />
+                              <Line type="monotone" dataKey="deliveryScore" stroke="hsl(var(--accent))" name="Delivery" />
+                              <Line type="monotone" dataKey="defectRate" stroke="hsl(var(--destructive))" name="Defect Rate" />
+                            </LineChart>
+                          </ResponsiveContainer>
+                        </CardContent>
+                      </Card>
+                    </TabsContent>
+
+                    <TabsContent value="orders" className="mt-4">
+                      <Card>
+                        <CardHeader>
+                          <CardTitle>Recent Orders</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <ScrollArea className="h-[400px]">
+                            <Table>
+                              <TableHeader>
+                                <TableRow>
+                                  <TableHead>PO ID</TableHead>
+                                  <TableHead>Date</TableHead>
+                                  <TableHead>Status</TableHead>
+                                  <TableHead>Quantity</TableHead>
+                                  <TableHead>Quality</TableHead>
+                                  <TableHead>Delay</TableHead>
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {supplier.recentOrders.map(order => (
+                                  <TableRow key={order.PO_ID}>
+                                    <TableCell className="font-mono text-sm">{order.PO_ID}</TableCell>
+                                    <TableCell>{new Date(order.Order_Date).toLocaleDateString()}</TableCell>
+                                    <TableCell>
+                                      <Badge variant={
+                                        order.Order_Status === 'Delivered' ? 'default' :
+                                        order.Order_Status === 'Cancelled' ? 'destructive' : 'secondary'
+                                      }>
+                                        {order.Order_Status}
+                                      </Badge>
+                                    </TableCell>
+                                    <TableCell>{order.Quantity_Ordered}</TableCell>
+                                    <TableCell>{order.Product_Quality}</TableCell>
+                                    <TableCell>
+                                      {order.Delivery_Delay_days > 0 ? (
+                                        <span className="text-destructive">{order.Delivery_Delay_days}d</span>
+                                      ) : (
+                                        <span className="text-primary">On time</span>
+                                      )}
+                                    </TableCell>
+                                  </TableRow>
+                                ))}
+                              </TableBody>
+                            </Table>
+                          </ScrollArea>
+                        </CardContent>
+                      </Card>
+                    </TabsContent>
+
+                    <TabsContent value="insights" className="space-y-4 mt-4">
+                      <Card>
+                        <CardHeader>
+                          <CardTitle>Add New Insight</CardTitle>
+                        </CardHeader>
+                        <CardContent className="space-y-3">
                           <Textarea
-                            placeholder="Enter your insight..."
+                            placeholder="Enter your insight about this supplier..."
                             value={newInsight}
                             onChange={(e) => setNewInsight(e.target.value)}
-                            className="flex-1"
-                            rows={2}
+                            rows={3}
                           />
-                          <Button
+                          <Button 
                             onClick={() => handleAddInsight(supplier.id)}
-                            variant="secondary"
+                            className="w-full"
                           >
-                            Add
+                            Add Insight
                           </Button>
-                        </div>
-                      </div>
-                    </div>
-                  </DialogContent>
-                </Dialog>
+                        </CardContent>
+                      </Card>
 
-                {supplier.status !== 'flagged' && (
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="flex-1"
-                    onClick={() => handleFlagSupplier(supplier.id)}
-                  >
-                    <Flag className="w-3 h-3 mr-1" />
-                    Flag
-                  </Button>
-                )}
-                {supplier.status === 'flagged' && (
-                  <Button
-                    variant="warning"
-                    size="sm"
-                    className="flex-1"
-                    disabled
-                  >
-                    <AlertTriangle className="w-3 h-3 mr-1" />
-                    Flagged
-                  </Button>
-                )}
-              </div>
-            </CardContent>
+                      <Card>
+                        <CardHeader>
+                          <CardTitle>Previous Insights</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <ScrollArea className="h-[200px]">
+                            {supplierInsights.get(supplier.id)?.length ? (
+                              <div className="space-y-2">
+                                {supplierInsights.get(supplier.id)?.map((insight, index) => (
+                                  <div key={index} className="p-3 bg-muted rounded-lg">
+                                    <p className="text-sm">{insight}</p>
+                                  </div>
+                                ))}
+                              </div>
+                            ) : (
+                              <p className="text-muted-foreground text-center py-4">No insights recorded yet</p>
+                            )}
+                          </ScrollArea>
+                        </CardContent>
+                      </Card>
+                    </TabsContent>
+                  </Tabs>
+                </DialogContent>
+              </Dialog>
+
+              {!flaggedSuppliers.has(supplier.id) ? (
+                <Button 
+                  variant="destructive" 
+                  size="sm"
+                  onClick={() => handleFlagSupplier(supplier.id)}
+                  className="flex-1"
+                >
+                  <AlertCircle className="h-4 w-4 mr-1" />
+                  Flag
+                </Button>
+              ) : (
+                <Button 
+                  variant="outline" 
+                  size="sm"
+                  onClick={() => handleUnflagSupplier(supplier.id)}
+                  className="flex-1"
+                >
+                  <CheckCircle className="h-4 w-4 mr-1" />
+                  Unflag
+                </Button>
+              )}
+            </CardFooter>
           </Card>
         ))}
       </div>

@@ -21,10 +21,14 @@ const Dashboard = () => {
   ]);
 
   useEffect(() => {
+    console.log('Dashboard component mounted');
     // Calculate real statistics from dataset
     try {
+      console.log('Parsing CSV data...');
       const parsedData = parseCSVData(supplierCSV);
+      console.log('Parsed data:', parsedData.length, 'entries');
       const aggregated = aggregateSupplierData(parsedData);
+      console.log('Aggregated data:', aggregated.length, 'suppliers');
       
       // Total unique suppliers
       const totalSuppliers = aggregated.length;
@@ -62,6 +66,7 @@ const Dashboard = () => {
           color: 'text-secondary' 
         },
       ]);
+      console.log('Stats updated successfully');
     } catch (error) {
       console.error('Error calculating dashboard stats:', error);
     }
@@ -74,6 +79,8 @@ const Dashboard = () => {
     });
     navigate('/');
   };
+
+  console.log('Dashboard rendering with activeTab:', activeTab, 'stats:', stats);
 
   return (
     <div className="min-h-screen bg-background">

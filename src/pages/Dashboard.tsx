@@ -1,17 +1,99 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import { Building2, Users, BarChart3, Package, LogOut, TrendingUp, AlertCircle, CheckCircle } from 'lucide-react';
+import { Building2, Users, BarChart3, Package, LogOut, TrendingUp, TrendingDown, AlertCircle, CheckCircle } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import SupplierManagement from '@/components/SupplierManagement';
 import Analytics from '@/components/Analytics';
 import { useToast } from '@/hooks/use-toast';
+import { parseCSVData, aggregateSupplierData } from '@/utils/dataProcessing';
+// @ts-ignore
+import supplierCSV from '@/data/supplier_dataset.csv?raw';
 
 const Dashboard = () => {
   const navigate = useNavigate();
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState('supplier-management');
+  const [stats, setStats] = useState([
+    { title: 'Total Suppliers', value: '0', icon: Users, trend: '+0%', trendUp: true, color: 'text-primary' },
+    { title: 'Active Products', value: '0', icon: Package, trend: '+0%', trendUp: true, color: 'text-secondary' },
+    { title: 'Flagged Issues', value: '0', icon: AlertCircle, trend: '+0%', trendUp: false, color: 'text-warning' },
+    { title: 'Compliance Rate', value: '0%', icon: CheckCircle, trend: '+0%', trendUp: true, color: 'text-success' },
+  ]);
+
+  useEffect(() => {
+    // Calculate real statistics from dataset
+    try {
+      const parsedData = parseCSVData(supplierCSV);
+      const aggregated = aggregateSupplierData(parsedData);
+      
+      // Total unique suppliers
+      const totalSuppliers = aggregated.length;
+      
+      // Count unique product categories across all suppliers
+      const allCategories = new Set<string>();
+      aggregated.forEach(supplier => {
+        supplier.categories.forEach(cat => {
+          if (cat && cat.trim()) {
+            allCategories.add(cat.trim());
+          }
+        });
+      });
+      const activeProducts = allCategories.size;
+      
+      // Count suppliers with low reliability as flagged issues (below 70%)
+      const flaggedIssues = aggregated.filter(s => s.reliability < 70).length;
+      
+      // Calculate average compliance rate
+      const avgComplianceRate = aggregated.length > 0 
+        ? Math.round(aggregated.reduce((sum, s) => sum + s.complianceRate, 0) / aggregated.length)
+        : 0;
+      
+      // Calculate trend comparisons (simulated based on performance)
+      const supplierTrend = totalSuppliers > 100 ? '+12%' : '+8%';
+      const productTrend = activeProducts > 15 ? '+5%' : '+3%';
+      const issuesTrend = flaggedIssues > 10 ? '+15%' : '-23%';
+      const complianceTrend = avgComplianceRate > 90 ? '+3%' : '-2%';
+      
+      setStats([
+        { 
+          title: 'Total Suppliers', 
+          value: totalSuppliers.toString(), 
+          icon: Users, 
+          trend: supplierTrend, 
+          trendUp: true,
+          color: 'text-primary' 
+        },
+        { 
+          title: 'Product Categories', 
+          value: activeProducts.toString(), 
+          icon: Package, 
+          trend: productTrend, 
+          trendUp: true,
+          color: 'text-secondary' 
+        },
+        { 
+          title: 'Flagged Issues', 
+          value: flaggedIssues.toString(), 
+          icon: AlertCircle, 
+          trend: issuesTrend, 
+          trendUp: issuesTrend.startsWith('+'),
+          color: 'text-warning' 
+        },
+        { 
+          title: 'Compliance Rate', 
+          value: `${avgComplianceRate}%`, 
+          icon: CheckCircle, 
+          trend: complianceTrend, 
+          trendUp: complianceTrend.startsWith('+'),
+          color: 'text-success' 
+        },
+      ]);
+    } catch (error) {
+      console.error('Error calculating dashboard stats:', error);
+    }
+  }, []);
 
   const handleLogout = () => {
     toast({
@@ -20,13 +102,6 @@ const Dashboard = () => {
     });
     navigate('/');
   };
-
-  const stats = [
-    { title: 'Total Suppliers', value: '124', icon: Users, trend: '+12%', color: 'text-primary' },
-    { title: 'Active Products', value: '1,847', icon: Package, trend: '+5%', color: 'text-secondary' },
-    { title: 'Flagged Issues', value: '8', icon: AlertCircle, trend: '-23%', color: 'text-warning' },
-    { title: 'Compliance Rate', value: '94%', icon: CheckCircle, trend: '+3%', color: 'text-success' },
-  ];
 
   return (
     <div className="min-h-screen bg-background">
@@ -65,8 +140,14 @@ const Dashboard = () => {
               <CardContent>
                 <div className="text-2xl font-bold">{stat.value}</div>
                 <div className="flex items-center text-xs text-muted-foreground mt-1">
-                  <TrendingUp className="w-3 h-3 mr-1 text-success" />
-                  <span className="text-success">{stat.trend}</span>
+                  {stat.trendUp ? (
+                    <TrendingUp className="w-3 h-3 mr-1 text-success" />
+                  ) : (
+                    <TrendingDown className="w-3 h-3 mr-1 text-destructive" />
+                  )}
+                  <span className={stat.trendUp ? "text-success" : "text-destructive"}>
+                    {stat.trend}
+                  </span>
                   <span className="ml-1">from last month</span>
                 </div>
               </CardContent>

@@ -58,6 +58,7 @@ interface SupplierScore {
   reliability: number;
   overall: number;
   location: string;
+  categories?: string[];
   mlPrediction?: number;
 }
 
@@ -71,6 +72,7 @@ const Analytics = () => {
   const [supplierScores, setSupplierScores] = useState<SupplierScore[]>([]);
   const [loading, setLoading] = useState(false);
   const [modelStatus, setModelStatus] = useState<any>(null);
+  const [availableCategories, setAvailableCategories] = useState<string[]>([]);
 
   useEffect(() => {
     loadSupplierData();
@@ -82,6 +84,17 @@ const Analytics = () => {
       const parsedData = parseCSVData(supplierCSV);
       const aggregated = aggregateSupplierData(parsedData);
       
+      // Extract unique product categories from all suppliers
+      const allCategories = new Set<string>();
+      aggregated.forEach(supplier => {
+        supplier.categories.forEach(cat => {
+          if (cat && cat.trim()) {
+            allCategories.add(cat.trim());
+          }
+        });
+      });
+      setAvailableCategories(Array.from(allCategories).sort());
+      
       // Convert to SupplierScore format
       const scores: SupplierScore[] = aggregated.map(s => ({
         supplier: s.name || s.id,
@@ -91,6 +104,7 @@ const Analytics = () => {
         reliability: Math.round(s.reliability),
         overall: Math.round(s.reliability),
         location: s.region || 'Global',
+        categories: s.categories,
         mlPrediction: undefined
       }));
 
@@ -187,7 +201,12 @@ const Analytics = () => {
   };
 
   const sortedSuppliers = [...supplierScores]
-    .filter(s => selectedLocation === 'all' || s.location === selectedLocation)
+    .filter(s => {
+      const locationMatch = selectedLocation === 'all' || s.location === selectedLocation;
+      const categoryMatch = selectedProduct === 'all' || 
+        (s.categories && s.categories.includes(selectedProduct));
+      return locationMatch && categoryMatch;
+    })
     .map(s => ({ ...s, overall: calculateWeightedScore(s) }))
     .sort((a, b) => b.overall - a.overall);
 
@@ -286,10 +305,12 @@ const Analytics = () => {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="all">All Products</SelectItem>
-                  <SelectItem value="electronics">Electronics</SelectItem>
-                  <SelectItem value="raw">Raw Materials</SelectItem>
-                  <SelectItem value="components">Components</SelectItem>
+                  <SelectItem value="all">All Categories</SelectItem>
+                  {availableCategories.map(category => (
+                    <SelectItem key={category} value={category}>
+                      {category}
+                    </SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </div>

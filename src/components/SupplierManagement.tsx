@@ -42,7 +42,12 @@ const SupplierManagement = () => {
   const [supplierInsights, setSupplierInsights] = useState<Map<string, string[]>>(new Map());
 
   useEffect(() => {
-    // Parse the new CSV data
+    const loadData = async () => {
+      try {
+        const response = await fetch('/supplier_reliability_features-4.csv');
+        const csvText = await response.text();
+        
+        // Parse the CSV data
     const lines = supplierDataset.split('\n');
     const headers = lines[0].split(',');
     const parsedSuppliers: Supplier[] = [];
@@ -51,23 +56,28 @@ const SupplierManagement = () => {
       if (!lines[i]) continue;
       const values = lines[i].split(',');
       parsedSuppliers.push({
-        id: values[1],
-        itemCategory: values[0],
-        avgDeliveryDelay: parseFloat(values[2]),
-        onTimeRate: parseFloat(values[3]),
-        avgDefectiveRate: parseFloat(values[4]),
-        avgDefectiveUnits: parseFloat(values[5]),
-        avgResponseTime: parseFloat(values[6]),
-        avgProfitMargin: parseFloat(values[7]),
-        totalOrders: parseInt(values[8]),
-        delayScore: parseFloat(values[9]),
-        qualityScore: parseFloat(values[10]),
-        responsivenessScore: parseFloat(values[11]),
-        profitScore: parseFloat(values[12]),
-        reliabilityScore: parseFloat(values[13])
+        id: values[2],
+        itemCategory: values[1],
+        avgDeliveryDelay: parseFloat(values[3]),
+        onTimeRate: parseFloat(values[4]),
+        avgDefectiveRate: parseFloat(values[5]),
+        avgDefectiveUnits: parseFloat(values[6]),
+        avgResponseTime: parseFloat(values[7]),
+        avgProfitMargin: parseFloat(values[8]),
+        totalOrders: parseInt(values[9]),
+        delayScore: parseFloat(values[10]),
+        qualityScore: parseFloat(values[11]),
+        responsivenessScore: parseFloat(values[12]),
+        profitScore: parseFloat(values[13]),
+        reliabilityScore: parseFloat(values[14])
       });
     }
     setSuppliers(parsedSuppliers);
+      } catch (error) {
+        console.error('Error loading CSV data:', error);
+      }
+    };
+    loadData();
   }, []);
 
   const categories = [...new Set(suppliers.map(s => s.itemCategory))];

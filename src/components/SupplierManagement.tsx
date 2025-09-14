@@ -11,7 +11,7 @@ import { Progress } from '@/components/ui/progress';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { Search, MapPin, Package, AlertCircle, Clock, TrendingUp, TrendingDown, Minus, CheckCircle, XCircle } from 'lucide-react';
+import { Search, MapPin, Package, Clock, TrendingUp, TrendingDown, Minus } from 'lucide-react';
 import { toast } from 'sonner';
 import { parseCSVData, aggregateSupplierData, SupplierSummary } from '@/utils/dataProcessing';
 import supplierDataset from '@/data/supplier_dataset.csv?raw';
@@ -22,11 +22,9 @@ const SupplierManagement = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterRegion, setFilterRegion] = useState('all');
   const [filterCategory, setFilterCategory] = useState('all');
-  const [filterStatus, setFilterStatus] = useState('all');
   const [selectedSupplier, setSelectedSupplier] = useState<SupplierSummary | null>(null);
   const [newInsight, setNewInsight] = useState('');
   const [supplierInsights, setSupplierInsights] = useState<Map<string, string[]>>(new Map());
-  const [flaggedSuppliers, setFlaggedSuppliers] = useState<Set<string>>(new Set());
 
   useEffect(() => {
     // Parse and aggregate the CSV data
@@ -40,29 +38,12 @@ const SupplierManagement = () => {
 
   const filteredSuppliers = suppliers.filter(supplier => {
     const matchesSearch = supplier.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                         supplier.id.toLowerCase().includes(searchTerm.toLowerCase());
+                          supplier.id.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesRegion = filterRegion === 'all' || supplier.region === filterRegion;
     const matchesCategory = filterCategory === 'all' || supplier.categories.includes(filterCategory);
-    const matchesStatus = filterStatus === 'all' || 
-                         (filterStatus === 'flagged' && flaggedSuppliers.has(supplier.id)) ||
-                         (filterStatus === 'active' && !flaggedSuppliers.has(supplier.id));
     
-    return matchesSearch && matchesRegion && matchesCategory && matchesStatus;
+    return matchesSearch && matchesRegion && matchesCategory;
   });
-
-  const handleFlagSupplier = (supplierId: string) => {
-    setFlaggedSuppliers(prev => new Set(prev).add(supplierId));
-    toast.error(`Supplier ${supplierId} has been flagged for review`);
-  };
-
-  const handleUnflagSupplier = (supplierId: string) => {
-    setFlaggedSuppliers(prev => {
-      const newSet = new Set(prev);
-      newSet.delete(supplierId);
-      return newSet;
-    });
-    toast.success(`Supplier ${supplierId} flag removed`);
-  };
 
   const handleAddInsight = (supplierId: string) => {
     if (!newInsight.trim()) return;
@@ -79,9 +60,6 @@ const SupplierManagement = () => {
   };
 
   const getStatusBadge = (supplier: SupplierSummary) => {
-    if (flaggedSuppliers.has(supplier.id)) {
-      return <Badge variant="destructive">Flagged</Badge>;
-    }
     if (supplier.reliability >= 80) {
       return <Badge className="bg-gradient-primary text-primary-foreground">Excellent</Badge>;
     }
@@ -114,7 +92,7 @@ const SupplierManagement = () => {
           </Badge>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="relative">
             <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
             <Input
@@ -148,26 +126,13 @@ const SupplierManagement = () => {
               ))}
             </SelectContent>
           </Select>
-
-          <Select value={filterStatus} onValueChange={setFilterStatus}>
-            <SelectTrigger>
-              <SelectValue placeholder="All Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="all">All Status</SelectItem>
-              <SelectItem value="active">Active</SelectItem>
-              <SelectItem value="flagged">Flagged</SelectItem>
-            </SelectContent>
-          </Select>
         </div>
       </div>
 
       {/* Supplier Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {filteredSuppliers.map(supplier => (
-          <Card key={supplier.id} className={`hover:shadow-lg transition-all duration-300 ${
-            flaggedSuppliers.has(supplier.id) ? 'border-destructive' : ''
-          }`}>
+          <Card key={supplier.id} className="hover:shadow-lg transition-all duration-300">
             <CardHeader>
               <div className="flex items-start justify-between">
                 <div>
@@ -233,13 +198,13 @@ const SupplierManagement = () => {
               </div>
             </CardContent>
 
-            <CardFooter className="flex gap-2">
+            <CardFooter>
               <Dialog>
                 <DialogTrigger asChild>
                   <Button 
                     variant="outline" 
                     size="sm" 
-                    className="flex-1"
+                    className="w-full"
                     onClick={() => setSelectedSupplier(supplier)}
                   >
                     View Details
@@ -441,28 +406,6 @@ const SupplierManagement = () => {
                   </Tabs>
                 </DialogContent>
               </Dialog>
-
-              {!flaggedSuppliers.has(supplier.id) ? (
-                <Button 
-                  variant="destructive" 
-                  size="sm"
-                  onClick={() => handleFlagSupplier(supplier.id)}
-                  className="flex-1"
-                >
-                  <AlertCircle className="h-4 w-4 mr-1" />
-                  Flag
-                </Button>
-              ) : (
-                <Button 
-                  variant="outline" 
-                  size="sm"
-                  onClick={() => handleUnflagSupplier(supplier.id)}
-                  className="flex-1"
-                >
-                  <CheckCircle className="h-4 w-4 mr-1" />
-                  Unflag
-                </Button>
-              )}
             </CardFooter>
           </Card>
         ))}

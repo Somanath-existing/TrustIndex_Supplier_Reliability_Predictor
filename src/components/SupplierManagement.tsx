@@ -15,6 +15,7 @@ import { Search, MapPin, Package, Clock, TrendingUp, TrendingDown, Minus } from 
 import { toast } from 'sonner';
 
 interface Supplier {
+  region: string;
   id: string;
   itemCategory: string;
   avgDeliveryDelay: number;
@@ -35,6 +36,7 @@ const SupplierManagement = () => {
   const [suppliers, setSuppliers] = useState<Supplier[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [filterCategory, setFilterCategory] = useState('all');
+  const [filterLocation, setFilterLocation] = useState('all');
   const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(null);
   const [newInsight, setNewInsight] = useState('');
   const [supplierInsights, setSupplierInsights] = useState<Map<string, string[]>>(new Map());
@@ -51,25 +53,30 @@ const SupplierManagement = () => {
     const parsedSuppliers: Supplier[] = [];
 
     for (let i = 1; i < lines.length; i++) {
-      if (!lines[i]) continue;
+      if (!lines[i] || lines[i].trim() === '') continue;
       const values = lines[i].split(',');
+      if (values.length < 15) continue; // Skip malformed rows
+      
       parsedSuppliers.push({
+        region: values[0],
         id: values[2],
         itemCategory: values[1],
-        avgDeliveryDelay: parseFloat(values[3]),
-        onTimeRate: parseFloat(values[4]),
-        avgDefectiveRate: parseFloat(values[5]),
-        avgDefectiveUnits: parseFloat(values[6]),
-        avgResponseTime: parseFloat(values[7]),
-        avgProfitMargin: parseFloat(values[8]),
-        totalOrders: parseInt(values[9]),
-        delayScore: parseFloat(values[10]),
-        qualityScore: parseFloat(values[11]),
-        responsivenessScore: parseFloat(values[12]),
-        profitScore: parseFloat(values[13]),
-        reliabilityScore: parseFloat(values[14])
+        avgDeliveryDelay: parseFloat(values[3]) || 0,
+        onTimeRate: parseFloat(values[4]) || 0,
+        avgDefectiveRate: parseFloat(values[5]) || 0,
+        avgDefectiveUnits: parseFloat(values[6]) || 0,
+        avgResponseTime: parseFloat(values[7]) || 0,
+        avgProfitMargin: parseFloat(values[8]) || 0,
+        totalOrders: parseInt(values[9]) || 0,
+        delayScore: parseFloat(values[10]) || 0,
+        qualityScore: parseFloat(values[11]) || 0,
+        responsivenessScore: parseFloat(values[12]) || 0,
+        profitScore: parseFloat(values[13]) || 0,
+        reliabilityScore: parseFloat(values[14]) || 0
       });
     }
+    
+    console.log(`Loaded ${parsedSuppliers.length} suppliers from CSV`);
     setSuppliers(parsedSuppliers);
       } catch (error) {
         console.error('Error loading CSV data:', error);
@@ -79,12 +86,14 @@ const SupplierManagement = () => {
   }, []);
 
   const categories = [...new Set(suppliers.map(s => s.itemCategory))];
+  const locations = [...new Set(suppliers.map(s => s.region))];
 
   const filteredSuppliers = suppliers.filter(supplier => {
     const matchesSearch = supplier.id.toLowerCase().includes(searchTerm.toLowerCase());
     const matchesCategory = filterCategory === 'all' || supplier.itemCategory === filterCategory;
+    const matchesLocation = filterLocation === 'all' || supplier.region === filterLocation;
     
-    return matchesSearch && matchesCategory;
+    return matchesSearch && matchesCategory && matchesLocation;
   });
 
   const handleAddInsight = (supplierId: string) => {
@@ -135,7 +144,7 @@ const SupplierManagement = () => {
           </Badge>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="relative">
             <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
             <Input
@@ -146,14 +155,36 @@ const SupplierManagement = () => {
             />
           </div>
 
+          <Select value={filterLocation} onValueChange={setFilterLocation}>
+            <SelectTrigger>
+              <SelectValue placeholder="All Locations" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="all">All Locations</SelectItem>
+              {locations.sort().map(location => (
+                <SelectItem key={location} value={location}>
+                  <div className="flex items-center gap-2">
+                    <MapPin className="h-3 w-3" />
+                    {location}
+                  </div>
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+
           <Select value={filterCategory} onValueChange={setFilterCategory}>
             <SelectTrigger>
               <SelectValue placeholder="All Categories" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Categories</SelectItem>
-              {categories.map(category => (
-                <SelectItem key={category} value={category}>{category}</SelectItem>
+              {categories.sort().map(category => (
+                <SelectItem key={category} value={category}>
+                  <div className="flex items-center gap-2">
+                    <Package className="h-3 w-3" />
+                    {category}
+                  </div>
+                </SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -168,9 +199,15 @@ const SupplierManagement = () => {
               <div className="flex items-start justify-between">
                 <div>
                   <CardTitle className="text-lg">{supplier.id}</CardTitle>
-                  <CardDescription className="flex items-center gap-2 mt-1">
-                    <Package className="h-3 w-3" />
-                    {supplier.itemCategory}
+                  <CardDescription className="space-y-1 mt-1">
+                    <div className="flex items-center gap-2">
+                      <MapPin className="h-3 w-3" />
+                      {supplier.region}
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Package className="h-3 w-3" />
+                      {supplier.itemCategory}
+                    </div>
                   </CardDescription>
                 </div>
                 {getStatusBadge(supplier)}
@@ -236,9 +273,16 @@ const SupplierManagement = () => {
                 <DialogContent className="max-w-4xl max-h-[80vh] overflow-hidden">
                   <DialogHeader>
                     <DialogTitle className="text-2xl">{supplier.id}</DialogTitle>
-                    <DialogDescription className="flex items-center gap-2">
-                      <Package className="h-4 w-4" />
-                      {supplier.itemCategory} • {supplier.totalOrders} Orders
+                    <DialogDescription className="flex items-center gap-4">
+                      <span className="flex items-center gap-1">
+                        <MapPin className="h-4 w-4" />
+                        {supplier.region}
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <Package className="h-4 w-4" />
+                        {supplier.itemCategory}
+                      </span>
+                      <span>{supplier.totalOrders} Orders</span>
                     </DialogDescription>
                   </DialogHeader>
                   

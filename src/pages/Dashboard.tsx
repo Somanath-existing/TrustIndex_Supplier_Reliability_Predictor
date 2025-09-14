@@ -18,8 +18,6 @@ const Dashboard = () => {
   const [stats, setStats] = useState([
     { title: 'Total Suppliers', value: '0', icon: Users, trend: '+0%', trendUp: true, color: 'text-primary' },
     { title: 'Active Products', value: '0', icon: Package, trend: '+0%', trendUp: true, color: 'text-secondary' },
-    { title: 'Flagged Issues', value: '0', icon: AlertCircle, trend: '+0%', trendUp: false, color: 'text-warning' },
-    { title: 'Compliance Rate', value: '0%', icon: CheckCircle, trend: '+0%', trendUp: true, color: 'text-success' },
   ]);
 
   useEffect(() => {
@@ -42,19 +40,9 @@ const Dashboard = () => {
       });
       const activeProducts = allCategories.size;
       
-      // Count suppliers with low reliability as flagged issues (below 70%)
-      const flaggedIssues = aggregated.filter(s => s.reliability < 70).length;
-      
-      // Calculate average compliance rate
-      const avgComplianceRate = aggregated.length > 0 
-        ? Math.round(aggregated.reduce((sum, s) => sum + s.complianceRate, 0) / aggregated.length)
-        : 0;
-      
       // Calculate trend comparisons (simulated based on performance)
       const supplierTrend = totalSuppliers > 100 ? '+12%' : '+8%';
       const productTrend = activeProducts > 15 ? '+5%' : '+3%';
-      const issuesTrend = flaggedIssues > 10 ? '+15%' : '-23%';
-      const complianceTrend = avgComplianceRate > 90 ? '+3%' : '-2%';
       
       setStats([
         { 
@@ -72,22 +60,6 @@ const Dashboard = () => {
           trend: productTrend, 
           trendUp: true,
           color: 'text-secondary' 
-        },
-        { 
-          title: 'Flagged Issues', 
-          value: flaggedIssues.toString(), 
-          icon: AlertCircle, 
-          trend: issuesTrend, 
-          trendUp: issuesTrend.startsWith('+'),
-          color: 'text-warning' 
-        },
-        { 
-          title: 'Compliance Rate', 
-          value: `${avgComplianceRate}%`, 
-          icon: CheckCircle, 
-          trend: complianceTrend, 
-          trendUp: complianceTrend.startsWith('+'),
-          color: 'text-success' 
         },
       ]);
     } catch (error) {
@@ -128,7 +100,7 @@ const Dashboard = () => {
       {/* Main Content */}
       <main className="container mx-auto px-4 py-6">
         {/* Stats Overview */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
           {stats.map((stat) => (
             <Card key={stat.title} className="hover:shadow-lg transition-all duration-200">
               <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">

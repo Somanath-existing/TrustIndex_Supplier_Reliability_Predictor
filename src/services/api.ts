@@ -53,7 +53,7 @@ export interface DetailedPredictionResponse {
     communicationScore: number;
     complianceScore: number;
   };
-  reliability_score?: number;
+  reliability_score: number;
 }
 
 export interface ModelTrainingStatus {

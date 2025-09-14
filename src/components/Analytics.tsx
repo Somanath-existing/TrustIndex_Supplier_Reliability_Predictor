@@ -84,13 +84,13 @@ const Analytics = () => {
       
       // Convert to SupplierScore format
       const scores: SupplierScore[] = aggregated.map(s => ({
-        supplier: `Supplier ${s.supplierId}`,
+        supplier: s.name || s.id,
         price: Math.round(100 - (s.avgNegotiatedDiscount || 0) * 100), // Higher discount = better price score
         quality: Math.round(s.qualityScore),
         delivery: Math.round(100 - s.avgDeliveryDelay), // Lower delay = better delivery score
         reliability: Math.round(s.reliability),
         overall: Math.round(s.reliability),
-        location: s.regions?.[0] || 'Global',
+        location: s.region || 'Global',
         mlPrediction: undefined
       }));
 
@@ -156,9 +156,10 @@ const Analytics = () => {
     try {
       setLoading(true);
       const result = await retrainModel();
+      const accuracy = (result as any).accuracy;
       toast({
-        title: "Model Retrained",
-        description: `New accuracy: ${(result.accuracy * 100).toFixed(2)}%`,
+        title: result.success ? "Model Retrained" : "Retraining Info",
+        description: accuracy ? `New accuracy: ${(accuracy * 100).toFixed(2)}%` : result.message,
       });
       await checkModelStatus();
     } catch (error) {

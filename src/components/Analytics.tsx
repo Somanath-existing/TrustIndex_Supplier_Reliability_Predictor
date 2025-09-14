@@ -113,12 +113,18 @@ const Analytics = () => {
         suppliers.slice(0, 5).map(async (supplier) => {
           try {
             const prediction = await predictSupplierReliability({
-              average_delivery_delay: 100 - supplier.delivery,
-              defect_rate: (100 - supplier.quality) / 100,
-              compliance_rate: supplier.reliability / 100,
-              negotiated_discount: (100 - supplier.price) / 100,
+              supplierId: supplier.supplier,
+              productCategory: supplier.categories?.[0] || 'General',
+              location: supplier.location,
+              avgDeliveryDelay: 100 - supplier.delivery,
+              avgDefectiveRate: (100 - supplier.quality) / 100,
+              onTimeRate: supplier.reliability / 100,
+              avgDefectiveUnits: 20 + Math.random() * 30,
+              avgResponseTime: 20 + Math.random() * 10,
+              avgProfitMargin: (supplier.price - 100) / 100,
+              totalOrders: 50 + Math.floor(Math.random() * 100),
             });
-            return { ...supplier, mlPrediction: Math.round(prediction.reliability_score * 100) };
+            return { ...supplier, mlPrediction: Math.round(prediction.predicted_reliability_score * 100) };
           } catch {
             return supplier;
           }

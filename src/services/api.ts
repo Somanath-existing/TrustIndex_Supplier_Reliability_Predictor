@@ -76,7 +76,7 @@ export interface ModelTrainingStatus {
 }
 
 // Get supplier reliability prediction
-export async function getSupplierPrediction(request: PredictionRequest): Promise<PredictionResponse> {
+export async function getSupplierPrediction(request: PredictionRequest): Promise<DetailedPredictionResponse> {
   try {
     const response = await fetch(`${API_BASE_URL}/api/predict`, {
       method: 'POST',
@@ -99,7 +99,7 @@ export async function getSupplierPrediction(request: PredictionRequest): Promise
 }
 
 // Get batch predictions for multiple suppliers
-export async function getBatchPredictions(requests: PredictionRequest[]): Promise<PredictionResponse[]> {
+export async function getBatchPredictions(requests: PredictionRequest[]): Promise<DetailedPredictionResponse[]> {
   try {
     const response = await fetch(`${API_BASE_URL}/api/predict/batch`, {
       method: 'POST',

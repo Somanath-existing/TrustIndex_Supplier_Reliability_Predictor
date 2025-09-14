@@ -1,6 +1,31 @@
 // API service for connecting to the backend ML model
 const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
+// New interfaces for the Analytics component
+export interface PredictionInput {
+  average_delivery_delay: number;
+  defect_rate: number;
+  compliance_rate: number;
+  negotiated_discount: number;
+}
+
+export interface PredictionResponse {
+  reliability_score: number;
+  confidence?: number;
+}
+
+export interface ModelStatus {
+  status: 'ready' | 'training' | 'error' | 'offline';
+  accuracy?: number;
+  last_trained?: string;
+}
+
+export interface RetrainResponse {
+  success: boolean;
+  message: string;
+  accuracy?: number;
+}
+
 export interface PredictionRequest {
   supplierId: string;
   region: string;
@@ -16,7 +41,7 @@ export interface PredictionRequest {
   };
 }
 
-export interface PredictionResponse {
+export interface DetailedPredictionResponse {
   supplierId: string;
   predictedReliability: number;
   riskLevel: 'Low' | 'Medium' | 'High';
@@ -28,6 +53,7 @@ export interface PredictionResponse {
     communicationScore: number;
     complianceScore: number;
   };
+  reliability_score?: number;
 }
 
 export interface ModelTrainingStatus {
@@ -129,8 +155,37 @@ export async function retrainModel(datasetPath?: string): Promise<{ success: boo
   }
 }
 
+// Predict supplier reliability using ML model (for Analytics component)
+export async function predictSupplierReliability(input: PredictionInput): Promise<PredictionResponse> {
+  try {
+    const response = await fetch(`${API_BASE_URL}/api/predict`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify(input),
+    });
+
+    if (!response.ok) {
+      throw new Error('Prediction failed');
+    }
+
+    return await response.json();
+  } catch (error) {
+    console.error('ML prediction error:', error);
+    // Fallback to simple calculation if API is not available
+    const score = (
+      (1 - input.defect_rate) * 0.3 +
+      input.compliance_rate * 0.3 +
+      (1 - input.average_delivery_delay / 100) * 0.2 +
+      input.negotiated_discount * 0.2
+    );
+    return { reliability_score: score };
+  }
+}
+
 // Local prediction fallback (simplified version of the ML model)
-function calculateLocalPrediction(request: PredictionRequest): PredictionResponse {
+function calculateLocalPrediction(request: PredictionRequest): DetailedPredictionResponse {
   // Simplified scoring based on the features from your notebook
   const historical = request.historicalPerformance || {
     avgDeliveryDelay: 2,
@@ -197,6 +252,7 @@ function calculateLocalPrediction(request: PredictionRequest): PredictionRespons
       communicationScore,
       complianceScore,
     },
+    reliability_score: predictedReliability / 100,
   };
 }
 

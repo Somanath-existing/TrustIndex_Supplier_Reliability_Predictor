@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -41,91 +41,240 @@ import {
   Truck,
   Filter,
   Award,
+  Brain,
+  RefreshCw,
 } from 'lucide-react';
+import { toast } from '@/hooks/use-toast';
+import { predictSupplierReliability, getModelStatus, retrainModel } from '@/services/api';
+import { parseCSVData, aggregateSupplierData, SupplierSummary } from '@/utils/dataProcessing';
+// @ts-ignore
+import supplierCSV from '@/data/supplier_dataset.csv?raw';
 
 interface SupplierScore {
   supplier: string;
   price: number;
   quality: number;
   delivery: number;
+  reliability: number;
   overall: number;
   location: string;
+  mlPrediction?: number;
 }
 
 const Analytics = () => {
-  const [selectedProduct, setSelectedProduct] = useState('steel');
-  const [selectedLocation, setSelectedLocation] = useState('asia');
-  const [priceWeight, setPriceWeight] = useState([33]);
-  const [qualityWeight, setQualityWeight] = useState([33]);
-  const [deliveryWeight, setDeliveryWeight] = useState([34]);
+  const [selectedProduct, setSelectedProduct] = useState('all');
+  const [selectedLocation, setSelectedLocation] = useState('all');
+  const [priceWeight, setPriceWeight] = useState([25]);
+  const [qualityWeight, setQualityWeight] = useState([25]);
+  const [deliveryWeight, setDeliveryWeight] = useState([25]);
+  const [reliabilityWeight, setReliabilityWeight] = useState([25]);
+  const [supplierScores, setSupplierScores] = useState<SupplierScore[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [modelStatus, setModelStatus] = useState<any>(null);
 
-  // Mock data
-  const products = ['Steel', 'Aluminum', 'Copper', 'Electronics', 'Plastics'];
-  const locations = ['Asia', 'Europe', 'North America', 'South America'];
+  useEffect(() => {
+    loadSupplierData();
+    checkModelStatus();
+  }, []);
 
-  const supplierScores: SupplierScore[] = [
-    { supplier: 'Global Materials Co.', price: 85, quality: 92, delivery: 78, overall: 85, location: 'Shanghai' },
-    { supplier: 'EuroTech Supplies', price: 72, quality: 96, delivery: 95, overall: 88, location: 'Munich' },
-    { supplier: 'American Raw Materials', price: 90, quality: 78, delivery: 70, overall: 79, location: 'Texas' },
-    { supplier: 'Asian Industries', price: 95, quality: 85, delivery: 82, overall: 87, location: 'Tokyo' },
-    { supplier: 'Nordic Materials', price: 75, quality: 94, delivery: 88, overall: 86, location: 'Stockholm' },
-  ];
+  const loadSupplierData = async () => {
+    try {
+      const parsedData = parseCSVData(supplierCSV);
+      const aggregated = aggregateSupplierData(parsedData);
+      
+      // Convert to SupplierScore format
+      const scores: SupplierScore[] = aggregated.map(s => ({
+        supplier: `Supplier ${s.supplierId}`,
+        price: Math.round(100 - (s.avgNegotiatedDiscount || 0) * 100), // Higher discount = better price score
+        quality: Math.round(s.qualityScore),
+        delivery: Math.round(100 - s.avgDeliveryDelay), // Lower delay = better delivery score
+        reliability: Math.round(s.reliability),
+        overall: Math.round(s.reliability),
+        location: s.regions?.[0] || 'Global',
+        mlPrediction: undefined
+      }));
+
+      setSupplierScores(scores);
+      
+      // Try to get ML predictions
+      await getMlPredictions(scores);
+    } catch (error) {
+      console.error('Error loading supplier data:', error);
+      toast({
+        title: "Data Loading",
+        description: "Using local data analysis",
+        variant: "default"
+      });
+    }
+  };
+
+  const getMlPredictions = async (suppliers: SupplierScore[]) => {
+    try {
+      setLoading(true);
+      const predictions = await Promise.all(
+        suppliers.slice(0, 5).map(async (supplier) => {
+          try {
+            const prediction = await predictSupplierReliability({
+              average_delivery_delay: 100 - supplier.delivery,
+              defect_rate: (100 - supplier.quality) / 100,
+              compliance_rate: supplier.reliability / 100,
+              negotiated_discount: (100 - supplier.price) / 100
+            });
+            return { ...supplier, mlPrediction: Math.round(prediction.reliability_score * 100) };
+          } catch {
+            return supplier;
+          }
+        })
+      );
+      
+      setSupplierScores(prev => {
+        const updated = [...prev];
+        predictions.forEach((pred, idx) => {
+          if (pred.mlPrediction !== undefined) {
+            updated[idx] = pred;
+          }
+        });
+        return updated;
+      });
+    } catch (error) {
+      console.error('ML predictions error:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const checkModelStatus = async () => {
+    try {
+      const status = await getModelStatus();
+      setModelStatus(status);
+    } catch (error) {
+      console.error('Model status error:', error);
+    }
+  };
+
+  const handleRetrainModel = async () => {
+    try {
+      setLoading(true);
+      const result = await retrainModel();
+      toast({
+        title: "Model Retrained",
+        description: `New accuracy: ${(result.accuracy * 100).toFixed(2)}%`,
+      });
+      await checkModelStatus();
+    } catch (error) {
+      toast({
+        title: "Retraining Failed",
+        description: "Could not retrain the model. Backend might not be available.",
+        variant: "destructive"
+      });
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // Calculate weighted scores
   const calculateWeightedScore = (supplier: SupplierScore) => {
-    const totalWeight = priceWeight[0] + qualityWeight[0] + deliveryWeight[0];
+    const totalWeight = priceWeight[0] + qualityWeight[0] + deliveryWeight[0] + reliabilityWeight[0];
+    const mlBonus = supplier.mlPrediction ? supplier.mlPrediction * 0.1 : 0; // ML prediction bonus
     return Math.round(
       (supplier.price * priceWeight[0] +
         supplier.quality * qualityWeight[0] +
-        supplier.delivery * deliveryWeight[0]) /
-        totalWeight
+        supplier.delivery * deliveryWeight[0] +
+        supplier.reliability * reliabilityWeight[0]) /
+        totalWeight + mlBonus
     );
   };
 
   const sortedSuppliers = [...supplierScores]
+    .filter(s => selectedLocation === 'all' || s.location === selectedLocation)
     .map(s => ({ ...s, overall: calculateWeightedScore(s) }))
     .sort((a, b) => b.overall - a.overall);
 
-  const bestSupplier = sortedSuppliers[0];
+  const bestSupplier = sortedSuppliers[0] || {
+    supplier: 'No data',
+    location: 'N/A',
+    overall: 0,
+    price: 0,
+    quality: 0,
+    delivery: 0,
+    reliability: 0
+  };
+
+  // Extract unique locations from data
+  const locations = ['all', ...new Set(supplierScores.map(s => s.location).filter(Boolean))];
 
   // Chart data
-  const barChartData = sortedSuppliers.map(s => ({
-    name: s.supplier.split(' ')[0],
+  const barChartData = sortedSuppliers.slice(0, 5).map(s => ({
+    name: s.supplier.slice(0, 10),
     score: s.overall,
+    ml: s.mlPrediction || 0
   }));
 
   const pieChartData = [
-    { name: 'Price', value: priceWeight[0], color: '#3B82F6' },
-    { name: 'Quality', value: qualityWeight[0], color: '#10B981' },
-    { name: 'Delivery', value: deliveryWeight[0], color: '#F59E0B' },
+    { name: 'Price', value: priceWeight[0], color: 'hsl(var(--chart-1))' },
+    { name: 'Quality', value: qualityWeight[0], color: 'hsl(var(--chart-2))' },
+    { name: 'Delivery', value: deliveryWeight[0], color: 'hsl(var(--chart-3))' },
+    { name: 'Reliability', value: reliabilityWeight[0], color: 'hsl(var(--chart-4))' },
   ];
 
   const radarData = sortedSuppliers.slice(0, 3).map(s => ({
-    supplier: s.supplier.split(' ')[0],
+    supplier: s.supplier.slice(0, 10),
     price: s.price,
     quality: s.quality,
     delivery: s.delivery,
+    reliability: s.reliability,
   }));
-
-  const lineChartData = [
-    { month: 'Jan', price: 82, quality: 90, delivery: 75 },
-    { month: 'Feb', price: 85, quality: 88, delivery: 78 },
-    { month: 'Mar', price: 80, quality: 92, delivery: 80 },
-    { month: 'Apr', price: 78, quality: 91, delivery: 82 },
-    { month: 'May', price: 83, quality: 93, delivery: 85 },
-    { month: 'Jun', price: 86, quality: 94, delivery: 88 },
-  ];
 
   return (
     <div className="space-y-6">
-      {/* Filters */}
+      {/* Filters and Model Status */}
       <Card>
         <CardHeader>
-          <CardTitle className="font-inter">Analytics Dashboard</CardTitle>
-          <CardDescription>Select product and location to find the best supplier</CardDescription>
+          <div className="flex items-center justify-between">
+            <div>
+              <CardTitle className="font-inter">AI-Powered Analytics Dashboard</CardTitle>
+              <CardDescription>ML predictions integrated with supplier analysis</CardDescription>
+            </div>
+            {modelStatus && (
+              <div className="flex items-center gap-2">
+                <Badge variant={modelStatus.status === 'ready' ? 'default' : 'secondary'}>
+                  <Brain className="w-3 h-3 mr-1" />
+                  Model: {modelStatus.status || 'offline'}
+                </Badge>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={handleRetrainModel}
+                  disabled={loading}
+                >
+                  <RefreshCw className={`w-4 h-4 mr-1 ${loading ? 'animate-spin' : ''}`} />
+                  Retrain
+                </Button>
+              </div>
+            )}
+          </div>
         </CardHeader>
         <CardContent>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
+            <div>
+              <Label htmlFor="location" className="mb-2 block">
+                <MapPin className="w-4 h-4 inline mr-2" />
+                Supplier Region
+              </Label>
+              <Select value={selectedLocation} onValueChange={setSelectedLocation}>
+                <SelectTrigger id="location">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  {locations.map(location => (
+                    <SelectItem key={location} value={location}>
+                      {location === 'all' ? 'All Regions' : location}
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+
             <div>
               <Label htmlFor="product" className="mb-2 block">
                 <Package className="w-4 h-4 inline mr-2" />
@@ -136,30 +285,10 @@ const Analytics = () => {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {products.map(product => (
-                    <SelectItem key={product.toLowerCase()} value={product.toLowerCase()}>
-                      {product}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </div>
-
-            <div>
-              <Label htmlFor="location" className="mb-2 block">
-                <MapPin className="w-4 h-4 inline mr-2" />
-                Supplier Location
-              </Label>
-              <Select value={selectedLocation} onValueChange={setSelectedLocation}>
-                <SelectTrigger id="location">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {locations.map(location => (
-                    <SelectItem key={location.toLowerCase()} value={location.toLowerCase()}>
-                      {location}
-                    </SelectItem>
-                  ))}
+                  <SelectItem value="all">All Products</SelectItem>
+                  <SelectItem value="electronics">Electronics</SelectItem>
+                  <SelectItem value="raw">Raw Materials</SelectItem>
+                  <SelectItem value="components">Components</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -168,11 +297,11 @@ const Analytics = () => {
           {/* Weight Adjustments */}
           <div className="space-y-4 p-4 bg-gradient-subtle rounded-lg">
             <div className="flex items-center justify-between mb-2">
-              <Label className="text-sm font-medium">Criteria Weights</Label>
-              <Badge variant="secondary">Total: 100%</Badge>
+              <Label className="text-sm font-medium">Criteria Weights (AI-Enhanced)</Label>
+              <Badge variant="secondary">Total: {priceWeight[0] + qualityWeight[0] + deliveryWeight[0] + reliabilityWeight[0]}%</Badge>
             </div>
             
-            <div className="space-y-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <div className="flex justify-between mb-2">
                   <Label className="text-sm">
@@ -223,6 +352,23 @@ const Analytics = () => {
                   className="w-full"
                 />
               </div>
+
+              <div>
+                <div className="flex justify-between mb-2">
+                  <Label className="text-sm">
+                    <Brain className="w-3 h-3 inline mr-1" />
+                    Reliability Weight
+                  </Label>
+                  <span className="text-sm font-medium">{reliabilityWeight[0]}%</span>
+                </div>
+                <Slider
+                  value={reliabilityWeight}
+                  onValueChange={setReliabilityWeight}
+                  max={100}
+                  step={1}
+                  className="w-full"
+                />
+              </div>
             </div>
           </div>
         </CardContent>
@@ -233,7 +379,7 @@ const Analytics = () => {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 font-inter">
             <Trophy className="w-6 h-6" />
-            Recommended Supplier
+            AI-Recommended Supplier
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -244,12 +390,18 @@ const Analytics = () => {
               <p className="text-primary-foreground/80">{bestSupplier.location}</p>
             </div>
             <div>
-              <p className="text-primary-foreground/80 text-sm">Overall Score</p>
+              <p className="text-primary-foreground/80 text-sm">Weighted Score</p>
               <p className="text-3xl font-bold">{bestSupplier.overall}</p>
               <Badge className="bg-primary-foreground/20 text-primary-foreground mt-1">
                 <Award className="w-3 h-3 mr-1" />
                 Top Performer
               </Badge>
+              {bestSupplier.mlPrediction && (
+                <Badge className="bg-primary-foreground/20 text-primary-foreground mt-1 ml-2">
+                  <Brain className="w-3 h-3 mr-1" />
+                  ML Score: {bestSupplier.mlPrediction}
+                </Badge>
+              )}
             </div>
             <div className="space-y-2">
               <div className="flex justify-between">
@@ -264,6 +416,10 @@ const Analytics = () => {
                 <span className="text-primary-foreground/80">Delivery:</span>
                 <span className="font-medium">{bestSupplier.delivery}%</span>
               </div>
+              <div className="flex justify-between">
+                <span className="text-primary-foreground/80">Reliability:</span>
+                <span className="font-medium">{bestSupplier.reliability}%</span>
+              </div>
             </div>
           </div>
         </CardContent>
@@ -275,7 +431,7 @@ const Analytics = () => {
         <Card>
           <CardHeader>
             <CardTitle className="text-lg font-inter">Supplier Comparison</CardTitle>
-            <CardDescription>Overall scores by supplier</CardDescription>
+            <CardDescription>Overall scores with ML predictions</CardDescription>
           </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={250}>
@@ -284,7 +440,9 @@ const Analytics = () => {
                 <XAxis dataKey="name" className="text-xs" />
                 <YAxis className="text-xs" />
                 <Tooltip />
-                <Bar dataKey="score" fill="hsl(var(--primary))" radius={[8, 8, 0, 0]} />
+                <Legend />
+                <Bar dataKey="score" name="Weighted Score" fill="hsl(var(--primary))" radius={[8, 8, 0, 0]} />
+                <Bar dataKey="ml" name="ML Prediction" fill="hsl(var(--chart-4))" radius={[8, 8, 0, 0]} />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
@@ -323,7 +481,7 @@ const Analytics = () => {
         <Card>
           <CardHeader>
             <CardTitle className="text-lg font-inter">Performance Matrix</CardTitle>
-            <CardDescription>Top 3 suppliers comparison</CardDescription>
+            <CardDescription>Multi-criteria supplier analysis</CardDescription>
           </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={250}>
@@ -331,32 +489,38 @@ const Analytics = () => {
                 <PolarGrid className="stroke-muted" />
                 <PolarAngleAxis dataKey="supplier" className="text-xs" />
                 <PolarRadiusAxis className="text-xs" />
-                <Radar name="Price" dataKey="price" stroke="#3B82F6" fill="#3B82F6" fillOpacity={0.3} />
-                <Radar name="Quality" dataKey="quality" stroke="#10B981" fill="#10B981" fillOpacity={0.3} />
-                <Radar name="Delivery" dataKey="delivery" stroke="#F59E0B" fill="#F59E0B" fillOpacity={0.3} />
+                <Radar name="Price" dataKey="price" stroke="hsl(var(--chart-1))" fill="hsl(var(--chart-1))" fillOpacity={0.3} />
+                <Radar name="Quality" dataKey="quality" stroke="hsl(var(--chart-2))" fill="hsl(var(--chart-2))" fillOpacity={0.3} />
+                <Radar name="Delivery" dataKey="delivery" stroke="hsl(var(--chart-3))" fill="hsl(var(--chart-3))" fillOpacity={0.3} />
+                <Radar name="Reliability" dataKey="reliability" stroke="hsl(var(--chart-4))" fill="hsl(var(--chart-4))" fillOpacity={0.3} />
                 <Legend />
               </RadarChart>
             </ResponsiveContainer>
           </CardContent>
         </Card>
 
-        {/* Line Chart */}
+        {/* Performance Trends */}
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg font-inter">Historical Trends</CardTitle>
-            <CardDescription>Performance over time</CardDescription>
+            <CardTitle className="text-lg font-inter">Reliability Trends</CardTitle>
+            <CardDescription>Historical performance analysis</CardDescription>
           </CardHeader>
           <CardContent>
             <ResponsiveContainer width="100%" height={250}>
-              <LineChart data={lineChartData}>
+              <LineChart data={sortedSuppliers.slice(0, 5).map((s, idx) => ({
+                name: s.supplier.slice(0, 10),
+                reliability: s.reliability,
+                predicted: s.mlPrediction || s.reliability,
+                quality: s.quality
+              }))}>
                 <CartesianGrid strokeDasharray="3 3" className="stroke-muted" />
-                <XAxis dataKey="month" className="text-xs" />
+                <XAxis dataKey="name" className="text-xs" />
                 <YAxis className="text-xs" />
                 <Tooltip />
                 <Legend />
-                <Line type="monotone" dataKey="price" stroke="#3B82F6" strokeWidth={2} />
-                <Line type="monotone" dataKey="quality" stroke="#10B981" strokeWidth={2} />
-                <Line type="monotone" dataKey="delivery" stroke="#F59E0B" strokeWidth={2} />
+                <Line type="monotone" dataKey="reliability" name="Actual" stroke="hsl(var(--chart-1))" strokeWidth={2} />
+                <Line type="monotone" dataKey="predicted" name="ML Predicted" stroke="hsl(var(--chart-4))" strokeWidth={2} strokeDasharray="5 5" />
+                <Line type="monotone" dataKey="quality" name="Quality" stroke="hsl(var(--chart-2))" strokeWidth={2} />
               </LineChart>
             </ResponsiveContainer>
           </CardContent>

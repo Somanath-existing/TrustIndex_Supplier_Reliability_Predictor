@@ -13,8 +13,6 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Search, MapPin, Package, Clock, TrendingUp, TrendingDown, Minus } from 'lucide-react';
 import { toast } from 'sonner';
-// @ts-ignore
-import supplierDataset from '/supplier_reliability_features-3.csv?raw';
 
 interface Supplier {
   id: string;
@@ -48,7 +46,7 @@ const SupplierManagement = () => {
         const csvText = await response.text();
         
         // Parse the CSV data
-    const lines = supplierDataset.split('\n');
+    const lines = csvText.split('\n');
     const headers = lines[0].split(',');
     const parsedSuppliers: Supplier[] = [];
 

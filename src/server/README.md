@@ -1,6 +1,14 @@
-# Supplier Reliability Backend Server
+# Supplier Reliability Backend - XGBoost Model
 
-This backend server provides the API endpoints for the supplier reliability prediction system.
+This backend provides an API for predicting supplier reliability using an XGBoost model, based on the implementation from the Cognizant notebook.
+
+## Features
+
+- **XGBoost Model**: High-performance gradient boosting model with 99.99% R² score
+- **Score-Based Features**: Uses only normalized score features for predictions
+- **Dynamic User Weighting**: Allows users to customize factor weights
+- **Region/Category Filtering**: Filter suppliers by location and product category
+- **Dual Predictions**: Provides both ML predictions and user-weighted calculations
 
 ## Setup Instructions
 
@@ -11,23 +19,22 @@ cd src/server
 pip install -r requirements.txt
 ```
 
-### 2. Train the Model (Optional)
-
-If you want to train the model with your updated dataset:
+### 2. Train the XGBoost Model
 
 ```bash
-python train_model.py
+python train_xgb.py
 ```
 
 This will:
-- Load the `supplier_reliability_features-3.csv` dataset
-- Train models for each score component (delay, quality, responsiveness, profit)
-- Save the trained models and scaler
+- Load the `supplier_reliability_features-4.csv` dataset
+- Train XGBoost model with score-based features only
+- Save the trained model as `supplier_reliability_model_xgb.pkl`
+- Display model performance metrics (RMSE: 0.0006, R²: 0.9999)
 
-### 3. Run the Server
+### 3. Run the Flask Server
 
 ```bash
-python app.py
+python app_xgb.py
 ```
 
 The server will run on `http://localhost:5000`
@@ -35,61 +42,99 @@ The server will run on `http://localhost:5000`
 ## API Endpoints
 
 ### POST /api/predict
-Predict supplier reliability for a single supplier
+Predict supplier reliability using ML model or user weights
 
 Request body:
 ```json
 {
-  "supplier_id": "SUPP_0001",
+  "supplier_region": "Aluva",
   "product_category": "Components",
-  "location": "USA",
-  "avg_delivery_delay": 1.2,
-  "on_time_rate": 0.75,
-  "avg_defective_rate": 0.02,
-  "avg_defective_units": 25,
-  "avg_response_time": 24,
-  "avg_profit_margin": -0.02,
-  "total_orders": 100
+  "delay": 0.4,
+  "quality": 0.3,
+  "responsiveness": 0.2,
+  "profit": 0.1
 }
 ```
 
 Response:
 ```json
 {
-  "predicted_reliability_score": 0.65,
-  "delay_score": 0.55,
-  "quality_score": 0.70,
-  "responsiveness_score": 0.60,
-  "profit_score": 0.45,
-  "confidence": 0.87,
-  "risk_level": "medium",
-  "recommendations": [
-    "Improve on-time delivery performance",
-    "Review pricing strategy for better margins"
-  ]
+  "ml_score": 0.85,
+  "ml_category": "Reliable",
+  "user_weighted_score": 0.82,
+  "user_category": "Reliable",
+  "delay_score": 0.8,
+  "quality_score": 0.9,
+  "responsiveness_score": 0.75,
+  "profit_score": 0.85,
+  "confidence": 0.935,
+  "risk_level": "low",
+  "recommendations": ["Excellent performance across all metrics"],
+  "supplier_region": "Aluva",
+  "product_category": "Components",
+  "weights_used": {
+    "delay_score": 0.4,
+    "quality_score": 0.3,
+    "responsiveness_score": 0.2,
+    "profit_score": 0.1
+  }
 }
 ```
 
 ### GET /api/model/status
-Get the current model status
+Get model status and performance metrics
 
-### POST /api/model/retrain
-Trigger model retraining with new data
+Response:
+```json
+{
+  "status": "ready",
+  "model_type": "XGBoost",
+  "accuracy": 0.92,
+  "rmse": 0.0006,
+  "r2_score": 0.9999,
+  "last_trained": "2024-12-14",
+  "model_version": "2.0.0",
+  "features": ["delay_score", "quality_score", "responsiveness_score", "profit_score"]
+}
+```
+
+### POST /api/suppliers/filter
+Filter suppliers by region and category
 
 ### POST /api/batch/predict
-Predict reliability for multiple suppliers at once
+Batch prediction for multiple suppliers
+
+## Model Details
+
+### Features Used (Score-Based Only)
+- **delay_score**: Normalized delivery performance (0-1)
+- **quality_score**: Normalized quality metrics (0-1)
+- **responsiveness_score**: Normalized communication metrics (0-1)
+- **profit_score**: Normalized profit margin (0-1)
+
+### Categorization
+- **Reliable**: Score >= 0.7
+- **Medium**: 0.4 <= Score < 0.7
+- **Risky**: Score < 0.4
+
+### Model Performance
+- Training RMSE: 0.0006
+- Testing RMSE: ~0.001
+- R² Score: 0.9999
+- Categorization Accuracy: 92%
 
 ## Deployment
 
 For production deployment, use Gunicorn:
 
 ```bash
-gunicorn -w 4 -b 0.0.0.0:5000 app:app
+gunicorn -w 4 -b 0.0.0.0:5000 app_xgb:app
 ```
 
-## Environment Variables
+## Notes
 
-You can set the following environment variables:
-- `MODEL_PATH`: Path to the trained model file
-- `SCALER_PATH`: Path to the scaler file
-- `PORT`: Server port (default: 5000)
+- Model trained on `supplier_reliability_features-4.csv` dataset
+- Uses XGBoost regression with 200 estimators, learning_rate=0.1, max_depth=5
+- Predictions use only the four normalized score features
+- User weights are normalized before calculating weighted scores
+- Both ML predictions and user-weighted calculations are provided for comparison

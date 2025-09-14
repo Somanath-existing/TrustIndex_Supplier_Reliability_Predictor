@@ -11,11 +11,11 @@ CORS(app, origins=["http://localhost:5173", "http://localhost:5174", "https://*.
 
 # Load the trained model
 MODEL_PATH = 'supplier_reliability_model.pkl'
-SCALER_PATH = 'scaler.pkl'
+
 
 # Initialize model and scaler (will be loaded when server starts)
-model = None
-scaler = None
+xgb_model = None
+
 
 def load_model():
     """Load the trained model and scaler"""

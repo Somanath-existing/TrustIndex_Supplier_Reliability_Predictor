@@ -48,14 +48,11 @@ const Analytics = () => {
   const [selectedProduct, setSelectedProduct] = useState('all');
   const [selectedLocation, setSelectedLocation] = useState('all');
 
-  // New 7 weights
-  const [deliveryDelayWeight, setDeliveryDelayWeight] = useState([15]);
-  const [onTimeRateWeight, setOnTimeRateWeight] = useState([15]);
-  const [defectiveRateWeight, setDefectiveRateWeight] = useState([15]);
-  const [defectiveUnitsWeight, setDefectiveUnitsWeight] = useState([15]);
-  const [responseTimeWeight, setResponseTimeWeight] = useState([15]);
-  const [profitMarginWeight, setProfitMarginWeight] = useState([15]);
-  const [ordersWeight, setOrdersWeight] = useState([10]);
+  // Model factor weights
+  const [delayWeight, setDelayWeight] = useState([30]);
+  const [qualityWeight, setQualityWeight] = useState([35]);
+  const [responsivenessWeight, setResponsivenessWeight] = useState([20]);
+  const [profitWeight, setProfitWeight] = useState([15]);
 
   const [supplierScores, setSupplierScores] = useState<SupplierScore[]>([]);
   const [loading, setLoading] = useState(false);
@@ -113,16 +110,12 @@ const Analytics = () => {
         suppliers.slice(0, 5).map(async (supplier) => {
           try {
             const prediction = await predictSupplierReliability({
-              supplierId: supplier.supplier,
-              productCategory: supplier.categories?.[0] || 'General',
-              location: supplier.location,
-              avgDeliveryDelay: 100 - supplier.delivery,
-              avgDefectiveRate: (100 - supplier.quality) / 100,
-              onTimeRate: supplier.reliability / 100,
-              avgDefectiveUnits: 20 + Math.random() * 30,
-              avgResponseTime: 20 + Math.random() * 10,
-              avgProfitMargin: (supplier.price - 100) / 100,
-              totalOrders: 50 + Math.floor(Math.random() * 100),
+              delay: (100 - supplier.delivery) / 100,
+              quality: supplier.quality / 100,
+              responsiveness: supplier.reliability / 100,
+              profit: supplier.price / 100,
+              supplier_region: supplier.location,
+              product_category: supplier.categories?.[0] || 'General',
             });
             return { ...supplier, mlPrediction: Math.round(prediction.predicted_reliability_score * 100) };
           } catch {
@@ -179,26 +172,20 @@ const Analytics = () => {
 
   const calculateWeightedScore = (supplier: SupplierScore): number => {
     const totalWeight =
-      deliveryDelayWeight[0] +
-      onTimeRateWeight[0] +
-      defectiveRateWeight[0] +
-      defectiveUnitsWeight[0] +
-      responseTimeWeight[0] +
-      profitMarginWeight[0] +
-      ordersWeight[0];
+      delayWeight[0] +
+      qualityWeight[0] +
+      responsivenessWeight[0] +
+      profitWeight[0];
 
     if (totalWeight === 0) {
       return 0;
     }
 
     const weightedScore =
-      (supplier.delivery * deliveryDelayWeight[0] +
-        supplier.reliability * onTimeRateWeight[0] +
-        supplier.quality * defectiveRateWeight[0] +
-        supplier.quality * defectiveUnitsWeight[0] +
-        supplier.price * profitMarginWeight[0] +
-        supplier.reliability * responseTimeWeight[0] +
-        supplier.overall * ordersWeight[0]) /
+      (supplier.delivery * delayWeight[0] +
+        supplier.quality * qualityWeight[0] +
+        supplier.reliability * responsivenessWeight[0] +
+        supplier.price * profitWeight[0]) /
       totalWeight;
 
     const mlBonus = supplier.mlPrediction ? supplier.mlPrediction / 20 : 0;
@@ -229,13 +216,10 @@ const Analytics = () => {
   const locations = ['all', ...new Set(supplierScores.map(s => s.location).filter(Boolean))];
 
   const pieChartData = [
-    { name: 'Avg Delivery Delay', value: deliveryDelayWeight[0], color: 'hsl(var(--chart-1))' },
-    { name: 'On-time Rate', value: onTimeRateWeight[0], color: 'hsl(var(--chart-2))' },
-    { name: 'Defective Rate', value: defectiveRateWeight[0], color: 'hsl(var(--chart-3))' },
-    { name: 'Defective Units', value: defectiveUnitsWeight[0], color: 'hsl(var(--chart-4))' },
-    { name: 'Response Time', value: responseTimeWeight[0], color: 'hsl(var(--chart-5))' },
-    { name: 'Profit Margin', value: profitMarginWeight[0], color: 'hsl(var(--chart-6))' },
-    { name: 'Total Orders', value: ordersWeight[0], color: 'hsl(var(--chart-7))' },
+    { name: 'Delay', value: delayWeight[0], color: 'hsl(var(--chart-1))' },
+    { name: 'Quality', value: qualityWeight[0], color: 'hsl(var(--chart-2))' },
+    { name: 'Responsiveness', value: responsivenessWeight[0], color: 'hsl(var(--chart-3))' },
+    { name: 'Profit', value: profitWeight[0], color: 'hsl(var(--chart-4))' },
   ];
 
   return (
@@ -313,83 +297,48 @@ const Analytics = () => {
           {/* Weight Adjustments */}
           <div className="space-y-4 p-4 bg-gradient-subtle rounded-lg">
             <div className="flex items-center justify-between mb-2">
-              <Label className="text-sm font-medium">Criteria Weights (AI-Enhanced)</Label>
+              <Label className="text-sm font-medium">Model Factor Weights</Label>
               <Badge variant="secondary">
-                Total:{' '}
-                {deliveryDelayWeight[0] +
-                  onTimeRateWeight[0] +
-                  defectiveRateWeight[0] +
-                  defectiveUnitsWeight[0] +
-                  responseTimeWeight[0] +
-                  profitMarginWeight[0] +
-                  ordersWeight[0]}
-                %
+                Total: {delayWeight[0] + qualityWeight[0] + responsivenessWeight[0] + profitWeight[0]}%
               </Badge>
             </div>
 
             {/* Sliders */}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-              {/* Delivery Delay */}
+              {/* Delay */}
               <div>
                 <div className="flex justify-between mb-2">
-                  <Label className="text-sm">Avg Delivery Delay</Label>
-                  <span className="text-sm font-medium">{deliveryDelayWeight[0]}%</span>
+                  <Label className="text-sm">Delay</Label>
+                  <span className="text-sm font-medium">{delayWeight[0]}%</span>
                 </div>
-                <Slider value={deliveryDelayWeight} onValueChange={setDeliveryDelayWeight} max={100} step={1} />
+                <Slider value={delayWeight} onValueChange={setDelayWeight} max={100} step={1} />
               </div>
 
-              {/* On-time Rate */}
+              {/* Quality */}
               <div>
                 <div className="flex justify-between mb-2">
-                  <Label className="text-sm">On-time Rate</Label>
-                  <span className="text-sm font-medium">{onTimeRateWeight[0]}%</span>
+                  <Label className="text-sm">Quality</Label>
+                  <span className="text-sm font-medium">{qualityWeight[0]}%</span>
                 </div>
-                <Slider value={onTimeRateWeight} onValueChange={setOnTimeRateWeight} max={100} step={1} />
+                <Slider value={qualityWeight} onValueChange={setQualityWeight} max={100} step={1} />
               </div>
 
-              {/* Defective Rate */}
+              {/* Responsiveness */}
               <div>
                 <div className="flex justify-between mb-2">
-                  <Label className="text-sm">Defective Rate</Label>
-                  <span className="text-sm font-medium">{defectiveRateWeight[0]}%</span>
+                  <Label className="text-sm">Responsiveness</Label>
+                  <span className="text-sm font-medium">{responsivenessWeight[0]}%</span>
                 </div>
-                <Slider value={defectiveRateWeight} onValueChange={setDefectiveRateWeight} max={100} step={1} />
+                <Slider value={responsivenessWeight} onValueChange={setResponsivenessWeight} max={100} step={1} />
               </div>
 
-              {/* Defective Units */}
+              {/* Profit */}
               <div>
                 <div className="flex justify-between mb-2">
-                  <Label className="text-sm">Defective Units</Label>
-                  <span className="text-sm font-medium">{defectiveUnitsWeight[0]}%</span>
+                  <Label className="text-sm">Profit</Label>
+                  <span className="text-sm font-medium">{profitWeight[0]}%</span>
                 </div>
-                <Slider value={defectiveUnitsWeight} onValueChange={setDefectiveUnitsWeight} max={100} step={1} />
-              </div>
-
-              {/* Response Time */}
-              <div>
-                <div className="flex justify-between mb-2">
-                  <Label className="text-sm">Response Time</Label>
-                  <span className="text-sm font-medium">{responseTimeWeight[0]}%</span>
-                </div>
-                <Slider value={responseTimeWeight} onValueChange={setResponseTimeWeight} max={100} step={1} />
-              </div>
-
-              {/* Profit Margin */}
-              <div>
-                <div className="flex justify-between mb-2">
-                  <Label className="text-sm">Profit Margin</Label>
-                  <span className="text-sm font-medium">{profitMarginWeight[0]}%</span>
-                </div>
-                <Slider value={profitMarginWeight} onValueChange={setProfitMarginWeight} max={100} step={1} />
-              </div>
-
-              {/* Total Orders */}
-              <div>
-                <div className="flex justify-between mb-2">
-                  <Label className="text-sm">Total Orders</Label>
-                  <span className="text-sm font-medium">{ordersWeight[0]}%</span>
-                </div>
-                <Slider value={ordersWeight} onValueChange={setOrdersWeight} max={100} step={1} />
+                <Slider value={profitWeight} onValueChange={setProfitWeight} max={100} step={1} />
               </div>
             </div>
           </div>

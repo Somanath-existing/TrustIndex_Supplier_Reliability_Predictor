@@ -32,23 +32,11 @@ def load_model():
 def calculate_scores(data: Dict[str, Any]) -> Dict[str, float]:
     """Calculate individual scores based on the input data"""
     
-    # Delay Score (lower delay and higher on-time rate = better score)
-    avg_delay = data.get('avg_delivery_delay', 1.0)
-    on_time_rate = data.get('on_time_rate', 0.7)
-    delay_score = (1 - min(avg_delay / 3, 1)) * 0.5 + on_time_rate * 0.5
-    
-    # Quality Score (lower defect rate and units = better score)
-    defect_rate = data.get('avg_defective_rate', 0.02)
-    defect_units = data.get('avg_defective_units', 30)
-    quality_score = (1 - min(defect_rate / 0.05, 1)) * 0.6 + (1 - min(defect_units / 100, 1)) * 0.4
-    
-    # Responsiveness Score (lower response time = better score)
-    response_time = data.get('avg_response_time', 24)
-    responsiveness_score = 1 - min(response_time / 48, 1)
-    
-    # Profit Score (higher profit margin = better score)
-    profit_margin = data.get('avg_profit_margin', -0.02)
-    profit_score = max(0, min((profit_margin + 0.05) / 0.1, 1))
+    # Get scores directly from input (expected to be normalized 0-1)
+    delay_score = data.get('delay', 0.5)
+    quality_score = data.get('quality', 0.5)
+    responsiveness_score = data.get('responsiveness', 0.5)
+    profit_score = data.get('profit', 0.5)
     
     return {
         'delay_score': delay_score,
@@ -62,6 +50,10 @@ def predict():
     """Predict supplier reliability based on input features"""
     try:
         data = request.json
+        
+        # Extract region and category for potential use
+        supplier_region = data.get('supplier_region', 'Unknown')
+        product_category = data.get('product_category', 'General')
         
         # Calculate individual scores
         scores = calculate_scores(data)
@@ -84,7 +76,7 @@ def predict():
         else:
             risk_level = 'high'
         
-        # Generate recommendations
+        # Generate recommendations based on scores
         recommendations = []
         if scores['delay_score'] < 0.5:
             recommendations.append('Improve on-time delivery performance')
@@ -106,7 +98,9 @@ def predict():
             'profit_score': scores['profit_score'],
             'confidence': 0.85 + (reliability_score * 0.1),
             'risk_level': risk_level,
-            'recommendations': recommendations
+            'recommendations': recommendations,
+            'supplier_region': supplier_region,
+            'product_category': product_category
         }
         
         return jsonify(response)

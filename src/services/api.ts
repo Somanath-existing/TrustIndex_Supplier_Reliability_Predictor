@@ -3,16 +3,12 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
 
 // New interfaces for the Analytics component
 export interface PredictionInput {
-  supplierId: string;
-  productCategory: string;
-  location?: string;
-  avgDeliveryDelay?: number;
-  onTimeRate?: number;
-  avgDefectiveRate?: number;
-  avgDefectiveUnits?: number;
-  avgResponseTime?: number;
-  avgProfitMargin?: number;
-  totalOrders?: number;
+  delay: number;
+  quality: number;
+  responsiveness: number;
+  profit: number;
+  supplier_region: string;
+  product_category: string;
 }
 
 export interface PredictionResponse {
@@ -176,18 +172,7 @@ export async function predictSupplierReliability(input: PredictionInput): Promis
       headers: {
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({
-        supplier_id: input.supplierId,
-        product_category: input.productCategory,
-        location: input.location,
-        avg_delivery_delay: input.avgDeliveryDelay,
-        on_time_rate: input.onTimeRate,
-        avg_defective_rate: input.avgDefectiveRate,
-        avg_defective_units: input.avgDefectiveUnits,
-        avg_response_time: input.avgResponseTime,
-        avg_profit_margin: input.avgProfitMargin,
-        total_orders: input.totalOrders,
-      }),
+      body: JSON.stringify(input),
     });
 
     if (!response.ok) {

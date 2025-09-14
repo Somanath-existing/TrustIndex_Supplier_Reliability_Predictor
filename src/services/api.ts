@@ -1,5 +1,5 @@
 // API service for connecting to the backend ML model
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8000';
+const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000';
 
 // New interfaces for the Analytics component
 export interface PredictionInput {

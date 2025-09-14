@@ -13,87 +13,36 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { Search, MapPin, Package, Clock, TrendingUp, TrendingDown, Minus } from 'lucide-react';
 import { toast } from 'sonner';
-
-interface Supplier {
-  region: string;
-  id: string;
-  itemCategory: string;
-  avgDeliveryDelay: number;
-  onTimeRate: number;
-  avgDefectiveRate: number;
-  avgDefectiveUnits: number;
-  avgResponseTime: number;
-  avgProfitMargin: number;
-  totalOrders: number;
-  delayScore: number;
-  qualityScore: number;
-  responsivenessScore: number;
-  profitScore: number;
-  reliabilityScore: number;
-}
+import { parseCSVData, aggregateSupplierData, SupplierSummary } from '@/utils/dataProcessing';
+import supplierDataset from '@/data/supplier_dataset.csv?raw';
+import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 
 const SupplierManagement = () => {
-  const [suppliers, setSuppliers] = useState<Supplier[]>([]);
+  const [suppliers, setSuppliers] = useState<SupplierSummary[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
+  const [filterRegion, setFilterRegion] = useState('all');
   const [filterCategory, setFilterCategory] = useState('all');
-  const [filterLocation, setFilterLocation] = useState('all');
-  const [selectedSupplier, setSelectedSupplier] = useState<Supplier | null>(null);
+  const [selectedSupplier, setSelectedSupplier] = useState<SupplierSummary | null>(null);
   const [newInsight, setNewInsight] = useState('');
   const [supplierInsights, setSupplierInsights] = useState<Map<string, string[]>>(new Map());
 
   useEffect(() => {
-    const loadData = async () => {
-      try {
-        const response = await fetch('/supplier_reliability_features-4.csv');
-        const csvText = await response.text();
-        
-        // Parse the CSV data
-    const lines = csvText.split('\n');
-    const headers = lines[0].split(',');
-    const parsedSuppliers: Supplier[] = [];
-
-    for (let i = 1; i < lines.length; i++) {
-      if (!lines[i] || lines[i].trim() === '') continue;
-      const values = lines[i].split(',');
-      if (values.length < 15) continue; // Skip malformed rows
-      
-      parsedSuppliers.push({
-        region: values[0],
-        id: values[2],
-        itemCategory: values[1],
-        avgDeliveryDelay: parseFloat(values[3]) || 0,
-        onTimeRate: parseFloat(values[4]) || 0,
-        avgDefectiveRate: parseFloat(values[5]) || 0,
-        avgDefectiveUnits: parseFloat(values[6]) || 0,
-        avgResponseTime: parseFloat(values[7]) || 0,
-        avgProfitMargin: parseFloat(values[8]) || 0,
-        totalOrders: parseInt(values[9]) || 0,
-        delayScore: parseFloat(values[10]) || 0,
-        qualityScore: parseFloat(values[11]) || 0,
-        responsivenessScore: parseFloat(values[12]) || 0,
-        profitScore: parseFloat(values[13]) || 0,
-        reliabilityScore: parseFloat(values[14]) || 0
-      });
-    }
-    
-    console.log(`Loaded ${parsedSuppliers.length} suppliers from CSV`);
-    setSuppliers(parsedSuppliers);
-      } catch (error) {
-        console.error('Error loading CSV data:', error);
-      }
-    };
-    loadData();
+    // Parse and aggregate the CSV data
+    const orders = parseCSVData(supplierDataset);
+    const aggregatedData = aggregateSupplierData(orders);
+    setSuppliers(aggregatedData);
   }, []);
 
-  const categories = [...new Set(suppliers.map(s => s.itemCategory))];
-  const locations = [...new Set(suppliers.map(s => s.region))];
+  const regions = [...new Set(suppliers.map(s => s.region))];
+  const categories = [...new Set(suppliers.flatMap(s => s.categories))];
 
   const filteredSuppliers = suppliers.filter(supplier => {
-    const matchesSearch = supplier.id.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesCategory = filterCategory === 'all' || supplier.itemCategory === filterCategory;
-    const matchesLocation = filterLocation === 'all' || supplier.region === filterLocation;
+    const matchesSearch = supplier.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                          supplier.id.toLowerCase().includes(searchTerm.toLowerCase());
+    const matchesRegion = filterRegion === 'all' || supplier.region === filterRegion;
+    const matchesCategory = filterCategory === 'all' || supplier.categories.includes(filterCategory);
     
-    return matchesSearch && matchesCategory && matchesLocation;
+    return matchesSearch && matchesRegion && matchesCategory;
   });
 
   const handleAddInsight = (supplierId: string) => {
@@ -110,15 +59,14 @@ const SupplierManagement = () => {
     toast.success('Insight added successfully');
   };
 
-  const getStatusBadge = (supplier: Supplier) => {
-    const score = supplier.reliabilityScore * 100;
-    if (score >= 60) {
+  const getStatusBadge = (supplier: SupplierSummary) => {
+    if (supplier.reliability >= 80) {
       return <Badge className="bg-gradient-primary text-primary-foreground">Excellent</Badge>;
     }
-    if (score >= 40) {
+    if (supplier.reliability >= 60) {
       return <Badge className="bg-accent text-accent-foreground">Good</Badge>;
     }
-    if (score >= 20) {
+    if (supplier.reliability >= 40) {
       return <Badge className="bg-muted text-muted-foreground">Fair</Badge>;
     }
     return <Badge variant="outline" className="text-destructive">Poor</Badge>;
@@ -154,20 +102,15 @@ const SupplierManagement = () => {
               className="pl-10"
             />
           </div>
-
-          <Select value={filterLocation} onValueChange={setFilterLocation}>
+          
+          <Select value={filterRegion} onValueChange={setFilterRegion}>
             <SelectTrigger>
-              <SelectValue placeholder="All Locations" />
+              <SelectValue placeholder="All Regions" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">All Locations</SelectItem>
-              {locations.sort().map(location => (
-                <SelectItem key={location} value={location}>
-                  <div className="flex items-center gap-2">
-                    <MapPin className="h-3 w-3" />
-                    {location}
-                  </div>
-                </SelectItem>
+              <SelectItem value="all">All Regions</SelectItem>
+              {regions.map(region => (
+                <SelectItem key={region} value={region}>{region}</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -178,13 +121,8 @@ const SupplierManagement = () => {
             </SelectTrigger>
             <SelectContent>
               <SelectItem value="all">All Categories</SelectItem>
-              {categories.sort().map(category => (
-                <SelectItem key={category} value={category}>
-                  <div className="flex items-center gap-2">
-                    <Package className="h-3 w-3" />
-                    {category}
-                  </div>
-                </SelectItem>
+              {categories.map(category => (
+                <SelectItem key={category} value={category}>{category}</SelectItem>
               ))}
             </SelectContent>
           </Select>
@@ -196,35 +134,20 @@ const SupplierManagement = () => {
         {filteredSuppliers.map(supplier => (
           <Card key={supplier.id} className="hover:shadow-lg transition-all duration-300">
             <CardHeader>
-              <div className="flex items-start justify-between">
+              <div className="flex items-start">
                 <div>
-                  <CardTitle className="text-lg">{supplier.id}</CardTitle>
-                  <CardDescription className="space-y-1 mt-1">
-                    <div className="flex items-center gap-2">
-                      <MapPin className="h-3 w-3" />
-                      {supplier.region}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Package className="h-3 w-3" />
-                      {supplier.itemCategory}
-                    </div>
+                  <CardTitle className="text-lg">{supplier.name}</CardTitle>
+                  <CardDescription className="flex items-center gap-2 mt-1">
+                    <MapPin className="h-3 w-3" />
+                    {supplier.region}
                   </CardDescription>
                 </div>
-                {getStatusBadge(supplier)}
+                {/* Removed reliability score badge */}
               </div>
             </CardHeader>
             
             <CardContent className="space-y-4">
-              <div className="space-y-2">
-                <div className="flex items-center justify-between text-sm">
-                  <span className="text-muted-foreground">Reliability Score</span>
-                  <div className="flex items-center gap-2">
-                    <span className="font-semibold">{(supplier.reliabilityScore * 100).toFixed(1)}%</span>
-                    {getPerformanceIcon(supplier.reliabilityScore * 100, 40)}
-                  </div>
-                </div>
-                <Progress value={supplier.reliabilityScore * 100} className="h-2" />
-              </div>
+              {/* Removed reliability score section */}
 
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div className="space-y-1">
@@ -235,17 +158,17 @@ const SupplierManagement = () => {
                   </p>
                 </div>
                 <div className="space-y-1">
-                  <p className="text-muted-foreground">On-Time Rate</p>
+                  <p className="text-muted-foreground">Completion</p>
                   <p className="font-semibold flex items-center gap-1">
-                    {(supplier.onTimeRate * 100).toFixed(0)}%
-                    {getPerformanceIcon(supplier.onTimeRate * 100, 70)}
+                    {((supplier.completedOrders / supplier.totalOrders) * 100).toFixed(0)}%
+                    {getPerformanceIcon((supplier.completedOrders / supplier.totalOrders) * 100, 90)}
                   </p>
                 </div>
                 <div className="space-y-1">
                   <p className="text-muted-foreground">Defect Rate</p>
                   <p className="font-semibold flex items-center gap-1">
-                    {(supplier.avgDefectiveRate * 100).toFixed(2)}%
-                    {getPerformanceIcon(supplier.avgDefectiveRate * 100, 2, true)}
+                    {supplier.avgDefectRate.toFixed(2)}%
+                    {getPerformanceIcon(supplier.avgDefectRate, 2, true)}
                   </p>
                 </div>
                 <div className="space-y-1">
@@ -255,6 +178,14 @@ const SupplierManagement = () => {
                     {getPerformanceIcon(supplier.avgDeliveryDelay, 2, true)}
                   </p>
                 </div>
+              </div>
+
+              <div className="flex flex-wrap gap-1">
+                {supplier.categories.map(cat => (
+                  <Badge key={cat} variant="secondary" className="text-xs">
+                    {cat}
+                  </Badge>
+                ))}
               </div>
             </CardContent>
 
@@ -272,23 +203,18 @@ const SupplierManagement = () => {
                 </DialogTrigger>
                 <DialogContent className="max-w-4xl max-h-[80vh] overflow-hidden">
                   <DialogHeader>
-                    <DialogTitle className="text-2xl">{supplier.id}</DialogTitle>
-                    <DialogDescription className="flex items-center gap-4">
-                      <span className="flex items-center gap-1">
-                        <MapPin className="h-4 w-4" />
-                        {supplier.region}
-                      </span>
-                      <span className="flex items-center gap-1">
-                        <Package className="h-4 w-4" />
-                        {supplier.itemCategory}
-                      </span>
-                      <span>{supplier.totalOrders} Orders</span>
+                    <DialogTitle className="text-2xl">{supplier.name}</DialogTitle>
+                    <DialogDescription className="flex items-center gap-2">
+                      <MapPin className="h-4 w-4" />
+                      {supplier.region} • ID: {supplier.id}
                     </DialogDescription>
                   </DialogHeader>
                   
                   <Tabs defaultValue="overview" className="mt-4">
-                    <TabsList className="grid w-full grid-cols-2">
+                    <TabsList className="grid w-full grid-cols-4">
                       <TabsTrigger value="overview">Overview</TabsTrigger>
+                      <TabsTrigger value="performance">Performance</TabsTrigger>
+                      <TabsTrigger value="orders">Recent Orders</TabsTrigger>
                       <TabsTrigger value="insights">Insights</TabsTrigger>
                     </TabsList>
                     
@@ -304,61 +230,124 @@ const SupplierManagement = () => {
                         </Card>
                         <Card>
                           <CardHeader className="pb-2">
-                            <CardDescription>Delay Score</CardDescription>
-                          </CardHeader>
-                          <CardContent>
-                            <p className="text-2xl font-bold">{(supplier.delayScore * 100).toFixed(1)}</p>
-                          </CardContent>
-                        </Card>
-                        <Card>
-                          <CardHeader className="pb-2">
                             <CardDescription>Quality Score</CardDescription>
                           </CardHeader>
                           <CardContent>
-                            <p className="text-2xl font-bold">{(supplier.qualityScore * 100).toFixed(1)}</p>
+                            <p className="text-2xl font-bold">{supplier.qualityScore.toFixed(1)}</p>
                           </CardContent>
                         </Card>
                         <Card>
                           <CardHeader className="pb-2">
-                            <CardDescription>Response Score</CardDescription>
+                            <CardDescription>Response Time</CardDescription>
                           </CardHeader>
                           <CardContent>
-                            <p className="text-2xl font-bold">{(supplier.responsivenessScore * 100).toFixed(1)}</p>
+                            <p className="text-2xl font-bold">{supplier.avgResponseTime.toFixed(1)}h</p>
+                          </CardContent>
+                        </Card>
+                        <Card>
+                          <CardHeader className="pb-2">
+                            <CardDescription>Compliance</CardDescription>
+                          </CardHeader>
+                          <CardContent>
+                            <p className="text-2xl font-bold">{supplier.complianceRate.toFixed(0)}%</p>
                           </CardContent>
                         </Card>
                       </div>
 
                       <Card>
                         <CardHeader>
-                          <CardTitle>Key Metrics</CardTitle>
+                          <CardTitle>Performance Metrics</CardTitle>
                         </CardHeader>
                         <CardContent className="space-y-3">
                           <div className="flex items-center justify-between">
-                            <span>Overall Reliability</span>
+                            <span>Reliability Score</span>
                             <div className="flex items-center gap-2">
-                              <Progress value={supplier.reliabilityScore * 100} className="w-32" />
-                              <span className="font-semibold">{(supplier.reliabilityScore * 100).toFixed(1)}%</span>
+                              <Progress value={supplier.reliability} className="w-32" />
+                              <span className="font-semibold">{supplier.reliability.toFixed(1)}%</span>
                             </div>
                           </div>
                           <div className="flex items-center justify-between">
-                            <span>On-Time Delivery Rate</span>
+                            <span>Capacity Utilization</span>
                             <div className="flex items-center gap-2">
-                              <Progress value={supplier.onTimeRate * 100} className="w-32" />
-                              <span className="font-semibold">{(supplier.onTimeRate * 100).toFixed(1)}%</span>
+                              <Progress value={supplier.capacityUtilization} className="w-32" />
+                              <span className="font-semibold">{supplier.capacityUtilization.toFixed(1)}%</span>
                             </div>
                           </div>
                           <div className="flex items-center justify-between">
-                            <span>Average Delivery Delay</span>
-                            <span className="font-semibold">{supplier.avgDeliveryDelay.toFixed(2)} days</span>
+                            <span>Average Negotiated Discount</span>
+                            <span className="font-semibold text-primary">{supplier.avgNegotiatedDiscount.toFixed(2)}%</span>
                           </div>
-                          <div className="flex items-center justify-between">
-                            <span>Average Defect Rate</span>
-                            <span className="font-semibold text-destructive">{(supplier.avgDefectiveRate * 100).toFixed(2)}%</span>
-                          </div>
-                          <div className="flex items-center justify-between">
-                            <span>Profit Margin</span>
-                            <span className="font-semibold text-primary">{(supplier.avgProfitMargin * 100).toFixed(2)}%</span>
-                          </div>
+                        </CardContent>
+                      </Card>
+                    </TabsContent>
+
+                    <TabsContent value="performance" className="mt-4">
+                      <Card>
+                        <CardHeader>
+                          <CardTitle>Performance Trend (Last 6 Months)</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <ResponsiveContainer width="100%" height={300}>
+                            <LineChart data={supplier.performanceTrend}>
+                              <CartesianGrid strokeDasharray="3 3" />
+                              <XAxis dataKey="month" />
+                              <YAxis />
+                              <Tooltip />
+                              <Legend />
+                              <Line type="monotone" dataKey="qualityScore" stroke="hsl(var(--primary))" name="Quality" />
+                              <Line type="monotone" dataKey="deliveryScore" stroke="hsl(var(--accent))" name="Delivery" />
+                              <Line type="monotone" dataKey="defectRate" stroke="hsl(var(--destructive))" name="Defect Rate" />
+                            </LineChart>
+                          </ResponsiveContainer>
+                        </CardContent>
+                      </Card>
+                    </TabsContent>
+
+                    <TabsContent value="orders" className="mt-4">
+                      <Card>
+                        <CardHeader>
+                          <CardTitle>Recent Orders</CardTitle>
+                        </CardHeader>
+                        <CardContent>
+                          <ScrollArea className="h-[400px]">
+                            <Table>
+                              <TableHeader>
+                                <TableRow>
+                                  <TableHead>PO ID</TableHead>
+                                  <TableHead>Date</TableHead>
+                                  <TableHead>Status</TableHead>
+                                  <TableHead>Quantity</TableHead>
+                                  <TableHead>Quality</TableHead>
+                                  <TableHead>Delay</TableHead>
+                                </TableRow>
+                              </TableHeader>
+                              <TableBody>
+                                {supplier.recentOrders.map(order => (
+                                  <TableRow key={order.PO_ID}>
+                                    <TableCell className="font-mono text-sm">{order.PO_ID}</TableCell>
+                                    <TableCell>{new Date(order.Order_Date).toLocaleDateString()}</TableCell>
+                                    <TableCell>
+                                      <Badge variant={
+                                        order.Order_Status === 'Delivered' ? 'default' :
+                                        order.Order_Status === 'Cancelled' ? 'destructive' : 'secondary'
+                                      }>
+                                        {order.Order_Status}
+                                      </Badge>
+                                    </TableCell>
+                                    <TableCell>{order.Quantity_Ordered}</TableCell>
+                                    <TableCell>{order.Product_Quality}</TableCell>
+                                    <TableCell>
+                                      {order.Delivery_Delay_days > 0 ? (
+                                        <span className="text-destructive">{order.Delivery_Delay_days}d</span>
+                                      ) : (
+                                        <span className="text-primary">On time</span>
+                                      )}
+                                    </TableCell>
+                                  </TableRow>
+                                ))}
+                              </TableBody>
+                            </Table>
+                          </ScrollArea>
                         </CardContent>
                       </Card>
                     </TabsContent>

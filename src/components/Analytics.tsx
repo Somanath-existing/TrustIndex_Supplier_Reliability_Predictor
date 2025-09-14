@@ -45,6 +45,9 @@ interface SupplierScore {
 }
 
 const Analytics = () => {
+  const [showAllSuppliers, setShowAllSuppliers] = useState(false);
+  const [selectedSupplier, setSelectedSupplier] = useState<SupplierScore | null>(null);
+  const [showModal, setShowModal] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState('all');
   const [selectedLocation, setSelectedLocation] = useState('all');
 
@@ -229,13 +232,12 @@ const Analytics = () => {
         <CardHeader>
           <div className="flex items-center justify-between">
             <div>
-              <CardTitle className="font-inter">AI-Powered Analytics Dashboard</CardTitle>
-              <CardDescription>ML predictions integrated with supplier analysis</CardDescription>
+              <CardTitle className="font-inter">Supplier Analytics Dashboard</CardTitle>
+              <CardDescription>Supplier predictions integrated with analysis</CardDescription>
             </div>
             {modelStatus && (
               <div className="flex items-center gap-2">
                 <Badge variant={modelStatus.status === 'ready' ? 'default' : 'secondary'}>
-                  <Brain className="w-3 h-3 mr-1" />
                   Model: {modelStatus.status || 'offline'}
                 </Badge>
                 <Button
@@ -350,7 +352,7 @@ const Analytics = () => {
         <CardHeader>
           <CardTitle className="flex items-center gap-2 font-inter">
             <Trophy className="w-6 h-6" />
-            AI-Recommended Supplier
+            Top Supplier
           </CardTitle>
         </CardHeader>
         <CardContent>
@@ -364,15 +366,8 @@ const Analytics = () => {
               <p className="text-primary-foreground/80 text-sm">Weighted Score</p>
               <p className="text-3xl font-bold">{bestSupplier.overall}</p>
               <Badge className="bg-primary-foreground/20 text-primary-foreground mt-1">
-                <Award className="w-3 h-3 mr-1" />
                 Top Performer
               </Badge>
-              {bestSupplier.mlPrediction && (
-                <Badge className="bg-primary-foreground/20 text-primary-foreground mt-1 ml-2">
-                  <Brain className="w-3 h-3 mr-1" />
-                  ML Score: {bestSupplier.mlPrediction}
-                </Badge>
-              )}
             </div>
             <div className="space-y-2">
               <div className="flex justify-between">
@@ -426,7 +421,91 @@ const Analytics = () => {
             </ResponsiveContainer>
           </CardContent>
         </Card>
+
+        {/* Supplier List */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-lg font-inter">Top Suppliers</CardTitle>
+            <CardDescription>Based on current filters and model weights</CardDescription>
+          </CardHeader>
+          <CardContent>
+            {sortedSuppliers.slice(0, 5).map(supplier => (
+              <div key={supplier.supplier} className="flex justify-between py-2 border-b last:border-b-0">
+                <div>
+                  <p className="text-sm font-medium">{supplier.supplier}</p>
+                  <p className="text-xs text-primary-foreground/80">{supplier.location}</p>
+                </div>
+                <div className="flex gap-2">
+                  <Button variant="outline" size="sm" onClick={() => { setSelectedSupplier(supplier); setShowModal(true); }}>
+                    View Details
+                  </Button>
+                </div>
+              </div>
+            ))}
+            <div className="mt-4 flex justify-end">
+              <Button variant="default" size="sm" onClick={() => setShowAllSuppliers(true)}>
+                All Suppliers
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
       </div>
+      {/* Supplier Details Modal */}
+      {showModal && selectedSupplier && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-40">
+          <div className="bg-white rounded-lg shadow-lg p-6 w-full max-w-md">
+            <h2 className="text-xl font-bold mb-2">Supplier Details</h2>
+            <div className="mb-4">
+              <p><span className="font-semibold">Name:</span> {selectedSupplier.supplier}</p>
+              <p><span className="font-semibold">Location:</span> {selectedSupplier.location}</p>
+              <p><span className="font-semibold">Weighted Score:</span> {selectedSupplier.overall}</p>
+              <p><span className="font-semibold">Price:</span> {selectedSupplier.price}%</p>
+              <p><span className="font-semibold">Quality:</span> {selectedSupplier.quality}%</p>
+              <p><span className="font-semibold">Delivery:</span> {selectedSupplier.delivery}%</p>
+              <p><span className="font-semibold">Reliability:</span> {selectedSupplier.reliability}%</p>
+              {selectedSupplier.categories && (
+                <p><span className="font-semibold">Categories:</span> {selectedSupplier.categories.join(', ')}</p>
+              )}
+            </div>
+            <Button variant="default" onClick={() => setShowModal(false)}>
+              Close
+            </Button>
+          </div>
+        </div>
+      )}
+      {/* All Suppliers Modal */}
+      {showAllSuppliers && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-40">
+          <div className="bg-white rounded-lg shadow-lg p-6 w-full max-w-2xl overflow-auto max-h-[80vh]">
+            <h2 className="text-xl font-bold mb-4">All Suppliers</h2>
+            <table className="w-full text-left border">
+              <thead>
+                <tr>
+                  <th className="py-2 px-3 border-b">Name</th>
+                  <th className="py-2 px-3 border-b">Location</th>
+                  <th className="py-2 px-3 border-b">Reliability Score</th>
+                  <th className="py-2 px-3 border-b">Weighted Score</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sortedSuppliers.map(supplier => (
+                  <tr key={supplier.supplier}>
+                    <td className="py-2 px-3 border-b">{supplier.supplier}</td>
+                    <td className="py-2 px-3 border-b">{supplier.location}</td>
+                    <td className="py-2 px-3 border-b">{supplier.reliability}%</td>
+                    <td className="py-2 px-3 border-b">{supplier.overall}%</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <div className="mt-4 flex justify-end">
+              <Button variant="default" onClick={() => setShowAllSuppliers(false)}>
+                Close
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

@@ -12,7 +12,7 @@ from sklearn.metrics import mean_absolute_error, r2_score
 import joblib
 import os
 
-def load_and_prepare_data(filepath='../../supplier_reliability_features-4.csv'):
+def load_and_prepare_data(filepath=r'D:\Cognizant\rawmaterial-connect\supplier_reliability_features-4.csv'):
     """Load and prepare the dataset for training"""
     # Load the dataset
     df = pd.read_csv(filepath)

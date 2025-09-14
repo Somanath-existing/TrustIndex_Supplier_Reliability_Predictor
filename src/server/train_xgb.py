@@ -12,7 +12,7 @@ import joblib
 import warnings
 warnings.filterwarnings('ignore')
 
-def load_and_prepare_data(filepath='../../supplier_reliability_features-4.csv'):
+def load_and_prepare_data(filepath=r'D:\Cognizant\rawmaterial-connect\supplier_reliability_features-4.csv'):
     """Load and prepare the dataset for training"""
     df = pd.read_csv(filepath)
     

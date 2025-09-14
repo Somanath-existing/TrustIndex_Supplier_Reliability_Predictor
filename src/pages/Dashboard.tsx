@@ -12,6 +12,7 @@ import { parseCSVData, aggregateSupplierData } from '@/utils/dataProcessing';
 import supplierCSV from '@/data/supplier_dataset.csv?raw';
 
 const Dashboard = () => {
+  const [categoryDropdownOpen, setCategoryDropdownOpen] = useState(false);
   const navigate = useNavigate();
   const { toast } = useToast();
   const [activeTab, setActiveTab] = useState('supplier-management');
@@ -52,16 +53,16 @@ const Dashboard = () => {
         { 
           title: 'Total Suppliers', 
           value: totalSuppliers.toString(), 
-          icon: Users, 
-          trend: supplierTrend, 
+          icon: Users,
+          trend: '',
           trendUp: true,
           color: 'text-primary' 
         },
         { 
           title: 'Product Categories', 
-          value: activeProducts.toString(), 
-          icon: Package, 
-          trend: productTrend, 
+          value: Array.from(allCategories).join(', '), 
+          icon: Package,
+          trend: '',
           trendUp: true,
           color: 'text-secondary' 
         },
@@ -90,7 +91,7 @@ const Dashboard = () => {
           <div className="flex items-center justify-between h-16">
             <div className="flex items-center">
               <Building2 className="w-8 h-8 text-primary mr-3" />
-              <h1 className="text-xl font-bold text-foreground font-inter">SupplyChain Pro</h1>
+              <h1 className="text-xl font-bold text-foreground font-inter">TrustIndex</h1>
             </div>
             <Button
               variant="ghost"
@@ -117,18 +118,48 @@ const Dashboard = () => {
                 <stat.icon className={`h-4 w-4 ${stat.color}`} />
               </CardHeader>
               <CardContent>
-                <div className="text-2xl font-bold">{stat.value}</div>
-                <div className="flex items-center text-xs text-muted-foreground mt-1">
-                  {stat.trendUp ? (
-                    <TrendingUp className="w-3 h-3 mr-1 text-success" />
-                  ) : (
-                    <TrendingDown className="w-3 h-3 mr-1 text-destructive" />
-                  )}
-                  <span className={stat.trendUp ? "text-success" : "text-destructive"}>
-                    {stat.trend}
-                  </span>
-                  <span className="ml-1">from last month</span>
-                </div>
+                {stat.title === 'Product Categories' ? (
+                  <div className="relative flex items-center w-full">
+                    <button
+                      type="button"
+                      className="w-7 h-7 flex items-center justify-center rounded-full border border-gray-300 bg-white shadow-sm hover:shadow-md transition focus:outline-none focus:ring-2 focus:ring-primary"
+                      aria-haspopup="listbox"
+                      aria-expanded={categoryDropdownOpen}
+                      aria-label="Show categories"
+                      onClick={() => setCategoryDropdownOpen(open => !open)}
+                    >
+                      <span className="text-base text-primary">▼</span>
+                    </button>
+                    {categoryDropdownOpen && (
+                      <ul
+                        className="absolute top-0 left-8 w-36 bg-white border border-gray-200 rounded-lg shadow-lg z-20"
+                        role="listbox"
+                        tabIndex={-1}
+                        style={{maxHeight: '200px', overflowY: 'auto'}}
+                      >
+                        {stat.value.split(',').map((cat: string, idx: number) => (
+                          <li
+                            key={cat}
+                            role="option"
+                            tabIndex={0}
+                            className="px-3 py-2 hover:bg-primary/10 text-primary font-medium cursor-pointer transition rounded mb-1 focus:bg-primary/20 text-sm"
+                            onKeyDown={e => {
+                              if (e.key === 'Enter' || e.key === ' ') {
+                                e.preventDefault();
+                                // Optionally handle selection here
+                              }
+                            }}
+                          >
+                            {cat}
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                ) : (
+                  <div className="text-2xl font-bold">{stat.value}</div>
+                )}
+                {/* Removed improvement/trend from last month */}
               </CardContent>
             </Card>
           ))}

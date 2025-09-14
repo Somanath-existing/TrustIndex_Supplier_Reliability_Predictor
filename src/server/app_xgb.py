@@ -9,7 +9,7 @@ import warnings
 warnings.filterwarnings('ignore')
 
 app = Flask(__name__)
-CORS(app, origins=["http://localhost:5173", "http://localhost:5174", "https://*.lovable.app"])
+CORS(app, origins=["http://localhost:5173", "http://localhost:5174", "http://localhost:8080", "https://*.lovable.app"])
 
 # XGBoost model path
 MODEL_PATH = 'supplier_reliability_model_xgb.pkl'
@@ -153,7 +153,7 @@ def filter_suppliers():
         category = data.get('category', '')
         
         # Load the preprocessed dataset
-        df = pd.read_csv('../../supplier_reliability_features-4.csv')
+        df = pd.read_csv(r'D:\Cognizant\rawmaterial-connect\supplier_reliability_features-4.csv')
         
         # Filter by region and category
         filtered = df
@@ -234,6 +234,44 @@ def batch_predict():
     
     except Exception as e:
         return jsonify({'error': str(e)}), 500
+
+
+# Retrain endpoint
+@app.route('/api/model/retrain', methods=['POST'])
+def retrain_model():
+    """Retrain the XGBoost model using the CSV data and update the model file."""
+    try:
+        # Load dataset
+        df = pd.read_csv(r'D:\Cognizant\rawmaterial-connect\supplier_reliability_features-4.csv')
+        # Features and target
+        feature_cols = ['delay_score', 'quality_score', 'responsiveness_score', 'profit_score']
+        target_col = 'reliability_score'
+        X = df[feature_cols]
+        y = df[target_col]
+
+        # Import XGBoost
+        try:
+            from xgboost import XGBRegressor
+        except ImportError:
+            return jsonify({'success': False, 'message': 'xgboost not installed'}), 500
+
+        # Train model
+        model = XGBRegressor(n_estimators=100, max_depth=3, random_state=42)
+        model.fit(X, y)
+
+        # Save model
+        joblib.dump(model, MODEL_PATH)
+
+        # Update global model
+        global xgb_model
+        xgb_model = model
+
+        # Calculate accuracy (R2 score)
+        accuracy = model.score(X, y)
+
+        return jsonify({'success': True, 'accuracy': accuracy, 'message': 'Model retrained successfully'})
+    except Exception as e:
+        return jsonify({'success': False, 'message': str(e)}), 500
 
 if __name__ == '__main__':
     load_model()
